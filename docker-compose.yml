@@ -1,0 +1,54 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: manual_creator_v3_db
+    restart: always
+    environment:
+      POSTGRES_USER: manual_user
+      POSTGRES_PASSWORD: manual_password
+      POSTGRES_DB: manual_db
+      TZ: Asia/Tokyo
+    ports:
+      - "0.0.0.0:5436:5432"
+    volumes:
+      - postgres_v3_data:/var/lib/postgresql/data
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: manual_creator_v3_backend
+    restart: always
+    environment:
+      - DATABASE_URL=postgresql://manual_user:manual_password@db:5432/manual_db
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - SECRET_KEY=${SECRET_KEY:-manual_creator_v3_argon_secret_key}
+      - TZ=Asia/Tokyo
+    ports:
+      - "0.0.0.0:3004:8000"
+    volumes:
+      - ./backend:/app
+      - media_v3_data:/app/media
+    depends_on:
+      - db
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: manual_creator_v3_frontend
+    restart: always
+    ports:
+      - "0.0.0.0:4204:4200"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    environment:
+      - NODE_ENV=development
+      - TZ=Asia/Tokyo
+    depends_on:
+      - backend
+
+volumes:
+  postgres_v3_data:
+  media_v3_data:

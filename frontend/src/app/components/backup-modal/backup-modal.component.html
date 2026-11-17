@@ -1,0 +1,180 @@
+<div class="modal-overlay animate-fade-in" *ngIf="isOpen" (click)="closeModal()">
+  <div class="modal-card" (click)="$event.stopPropagation()">
+
+    <!-- Modal Header -->
+    <div class="modal-header">
+      <div class="modal-title-group">
+        <div class="icon-badge">
+          <lucide-icon [name]="DatabaseIcon"></lucide-icon>
+        </div>
+        <div>
+          <h3 class="modal-title">バックアップ・復元管理</h3>
+          <p class="modal-subtitle">DBダンプ（手順書データ）とアップロード動画・画像ファイルを一括で保護・復元します</p>
+        </div>
+      </div>
+      <button class="close-btn" (click)="closeModal()" title="閉じる" [disabled]="isCreating || isRestoring">
+        <lucide-icon [name]="CloseIcon"></lucide-icon>
+      </button>
+    </div>
+
+    <!-- Info Notice -->
+    <div class="info-notice">
+      <lucide-icon [name]="ShieldIcon" class="notice-icon"></lucide-icon>
+      <div>
+        <p>
+          バックアップはホスト側の <code>./backups/</code> ディレクトリに日時付きアーカイブ（<code>.tar.gz</code>）として永続保存されます。
+          ターミナルからは <code>./scripts/backup.sh</code> / <code>./scripts/restore.sh</code> でも同様に操作できます。
+        </p>
+      </div>
+    </div>
+
+    <!-- Feedback Messages -->
+    <div class="alerts-container" *ngIf="errorMessage || successMessage">
+      <div class="alert alert-error animate-fade-in" *ngIf="errorMessage">
+        <lucide-icon [name]="AlertIcon" class="alert-icon"></lucide-icon>
+        <span>{{ errorMessage }}</span>
+      </div>
+
+      <div class="alert alert-success animate-fade-in" *ngIf="successMessage">
+        <lucide-icon [name]="CheckCircleIcon" class="alert-icon"></lucide-icon>
+        <span>{{ successMessage }}</span>
+      </div>
+    </div>
+
+    <!-- Action Bar: Create New Backup -->
+    <div class="create-backup-banner">
+      <div class="create-backup-info">
+        <h4>現在の状態を今すぐバックアップ</h4>
+        <p>DBダンプ（db_dump.sql）、動画ファイル（videos/）、画像ファイル（images/）を1つのファイルにまとめます。</p>
+      </div>
+      <button
+        class="btn btn-primary btn-create-backup"
+        (click)="createNewBackup()"
+        [disabled]="isCreating || isRestoring"
+      >
+        <lucide-icon [name]="PlusIcon" class="icon-left" *ngIf="!isCreating"></lucide-icon>
+        <span *ngIf="!isCreating">新規バックアップを作成</span>
+        <span *ngIf="isCreating" class="flex-center">
+          <span class="spinner-sm"></span> バックアップ作成中...
+        </span>
+      </button>
+    </div>
+
+    <!-- Saved Backups List Section -->
+    <div class="backups-list-section">
+      <div class="section-title-row">
+        <span class="section-title">保存済みバックアップ一覧 ({{ backups.length }}件)</span>
+        <span class="section-hint">※自動削除（世代管理）なし・手動管理</span>
+      </div>
+
+      <div *ngIf="isLoading" class="loading-box">
+        <span class="spinner-dark"></span>
+        <span>バックアップ一覧を読み込んでいます...</span>
+      </div>
+
+      <div class="backups-list" *ngIf="!isLoading && backups.length > 0">
+        <div *ngFor="let item of backups" class="backup-item-card">
+          <div class="backup-item-main">
+            <div class="backup-name-row">
+              <lucide-icon [name]="HardDriveIcon" class="file-icon"></lucide-icon>
+              <span class="backup-filename">{{ item.filename }}</span>
+              <span class="source-badge" [class.cli-badge]="item.source === 'cli_script'">
+                {{ item.source === 'cli_script' ? 'スクリプト作成' : 'Web作成' }}
+              </span>
+              <span class="size-badge">{{ formatBytes(item.size_bytes) }}</span>
+            </div>
+
+            <div class="backup-meta-row">
+              <span class="meta-date">作成日時: {{ item.created_at | date:'yyyy/MM/dd HH:mm:ss' }}</span>
+              <div class="meta-counts" *ngIf="item.manual_count !== null">
+                <span class="count-pill">
+                  <lucide-icon [name]="FileTextIcon" class="pill-icon"></lucide-icon>
+                  手順書 {{ item.manual_count }}件
+                </span>
+                <span class="count-pill">
+                  <lucide-icon [name]="VideoIcon" class="pill-icon"></lucide-icon>
+                  動画 {{ item.video_count }}件
+                </span>
+                <span class="count-pill">
+                  <lucide-icon [name]="ImageIcon" class="pill-icon"></lucide-icon>
+                  画像 {{ item.image_count }}件
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="backup-item-actions">
+            <button
+              class="btn-action btn-download"
+              (click)="downloadBackup(item, $event)"
+              [disabled]="isCreating || isRestoring"
+              title="PCへダウンロード (.tar.gz)"
+            >
+              <lucide-icon [name]="DownloadIcon" class="btn-icon"></lucide-icon>
+              <span>DL</span>
+            </button>
+
+            <button
+              class="btn-action btn-restore"
+              (click)="restoreFromItem(item, $event)"
+              [disabled]="isCreating || isRestoring"
+              title="このバックアップ時点の状態に復元する"
+            >
+              <lucide-icon [name]="RestoreIcon" class="btn-icon"></lucide-icon>
+              <span>{{ operatingFilename === item.filename && isRestoring ? '復元中...' : '復元' }}</span>
+            </button>
+
+            <button
+              class="btn-action btn-delete"
+              (click)="deleteBackupItem(item, $event)"
+              [disabled]="isCreating || isRestoring || operatingFilename === item.filename"
+              title="このバックアップを削除"
+            >
+              <lucide-icon [name]="TrashIcon" class="btn-icon"></lucide-icon>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div *ngIf="!isLoading && backups.length === 0" class="empty-backups-banner">
+        <p>保存されているバックアップはまだありません。「新規バックアップを作成」ボタンから作成できます。</p>
+      </div>
+    </div>
+
+    <hr class="modal-divider">
+
+    <!-- Upload & Restore Section -->
+    <div class="upload-restore-section">
+      <h4 class="form-section-title">手元のバックアップファイル（.tar.gz）から復元</h4>
+      <div class="upload-row">
+        <label class="file-select-label">
+          <input
+            type="file"
+            accept=".tar.gz,application/gzip"
+            (change)="onUploadFileSelected($event)"
+            [disabled]="isCreating || isRestoring"
+          >
+          <lucide-icon [name]="UploadIcon" class="icon-left"></lucide-icon>
+          <span>{{ selectedUploadFile ? selectedUploadFile.name : 'バックアップファイル (.tar.gz) を選択...' }}</span>
+        </label>
+
+        <button
+          class="btn btn-secondary btn-upload-restore"
+          (click)="restoreFromUploadedFile()"
+          [disabled]="!selectedUploadFile || isCreating || isRestoring"
+        >
+          <lucide-icon [name]="RestoreIcon" class="icon-left" *ngIf="!isRestoring"></lucide-icon>
+          <span>{{ isRestoring ? '復元処理中...' : 'アップロードして復元' }}</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Modal Footer -->
+    <div class="modal-footer">
+      <button class="btn btn-secondary" (click)="closeModal()" [disabled]="isCreating || isRestoring">
+        閉じる
+      </button>
+    </div>
+
+  </div>
+</div>

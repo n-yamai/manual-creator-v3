@@ -1,0 +1,19 @@
+<router-outlet></router-outlet>
+
+<!-- グローバルトースト通知コンテナ -->
+<div class="toast-viewport" *ngIf="(uiService.toasts$ | async) as toasts">
+  <div
+    *ngFor="let t of toasts"
+    class="toast-item"
+    [ngClass]="'toast-' + t.type"
+  >
+    <lucide-icon
+      [name]="t.type === 'success' ? CheckIcon : (t.type === 'error' ? ErrorIcon : (t.type === 'warning' ? WarnIcon : InfoIcon))"
+      class="toast-icon"
+    ></lucide-icon>
+    <span class="toast-text">{{ t.message }}</span>
+    <button class="toast-close" (click)="dismissToast(t.id)" title="閉じる">
+      <lucide-icon [name]="CloseIcon"></lucide-icon>
+    </button>
+  </div>
+</div>

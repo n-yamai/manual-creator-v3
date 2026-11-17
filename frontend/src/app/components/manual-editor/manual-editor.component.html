@@ -1,0 +1,1015 @@
+<div class="editor-page animate-fade-in" *ngIf="!loading && !error && manual">
+
+  <!-- 上部アプリケーションヘッダー -->
+  <header class="top-header no-print">
+    <div class="header-left">
+      <button class="back-btn" routerLink="/" title="ダッシュボードへ戻る">
+        <lucide-icon [name]="ArrowLeftIcon"></lucide-icon>
+      </button>
+
+      <!-- お気に入りピン留めボタン -->
+      <button
+        class="fav-btn"
+        [class.is-active]="manual.is_favorite"
+        (click)="toggleFavorite()"
+        title="お気に入りピン留め切替"
+      >
+        <lucide-icon [name]="StarIcon"></lucide-icon>
+      </button>
+
+      <!-- タイトル入力欄 -->
+      <div class="title-wrapper">
+        <input
+          type="text"
+          [(ngModel)]="manual.title"
+          (ngModelChange)="markDirty()"
+          class="manual-title-input"
+          placeholder="手順書タイトルを入力..."
+        >
+        <span class="dirty-dot" *ngIf="isDirty" title="未保存の変更があります">● 未保存</span>
+      </div>
+
+      <!-- メタ情報（カテゴリ・ステータス・タグ）クイック編集バー -->
+      <div class="meta-controls">
+        <select
+          [(ngModel)]="manual.category"
+          (ngModelChange)="markDirty()"
+          class="meta-select category-select"
+          title="カテゴリを選択"
+        >
+          <option *ngFor="let cat of categoryOptions" [value]="cat">📁 {{ cat }}</option>
+        </select>
+
+        <select
+          [(ngModel)]="manual.status"
+          (ngModelChange)="markDirty()"
+          class="meta-select status-select"
+          [attr.data-status]="manual.status"
+          title="公開ステータスを選択"
+        >
+          <option *ngFor="let st of statusOptions" [value]="st.value">{{ st.label }}</option>
+        </select>
+
+        <div class="tags-inline-input" title="カンマ区切りでタグを入力">
+          <lucide-icon [name]="TagIcon" class="tag-icon"></lucide-icon>
+          <input
+            type="text"
+            [(ngModel)]="manual.tags"
+            (ngModelChange)="markDirty()"
+            placeholder="タグ (カンマ区切り)"
+          >
+        </div>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <!-- ワークスペースレイアウトプリセット切替 -->
+      <div class="layout-switcher" title="画面レイアウト切替">
+        <button
+          class="layout-btn"
+          [class.active]="workspaceLayout === 'standard'"
+          (click)="setWorkspaceLayout('standard')"
+          title="3カラム標準モード (動画・エディタ・プレビュー)"
+        >
+          3列標準
+        </button>
+        <button
+          class="layout-btn"
+          [class.active]="workspaceLayout === 'focus-write'"
+          (click)="setWorkspaceLayout('focus-write')"
+          title="執筆集中モード (エディタ＋プレビュー)"
+        >
+          執筆集中
+        </button>
+        <button
+          class="layout-btn"
+          [class.active]="workspaceLayout === 'focus-media'"
+          (click)="setWorkspaceLayout('focus-media')"
+          title="メディア集中モード (動画/画像＋エディタ)"
+        >
+          メディア集中
+        </button>
+      </div>
+
+      <!-- バージョン履歴ボタン -->
+      <button class="btn btn-secondary header-btn" (click)="openRevisionModal()" title="変更履歴の確認・ロールバック">
+        <lucide-icon [name]="HistoryIcon" class="icon-left"></lucide-icon>
+        <span>履歴 ({{ revisions.length }})</span>
+      </button>
+
+      <!-- システム設定ボタン -->
+      <button class="btn btn-secondary header-btn" routerLink="/settings" title="システム設定（APIキー・AIモデル管理）">
+        <lucide-icon [name]="SettingsIcon" class="icon-left"></lucide-icon>
+        <span>設定 ({{ activeKeyLabel ? activeKeyLabel : 'APIキー' }})</span>
+      </button>
+
+      <!-- テーマ切り替えボタン -->
+      <button
+        class="btn btn-secondary icon-only-btn"
+        (click)="uiService.toggleTheme()"
+        [title]="uiService.isDarkMode ? 'ライトモードへ切替' : 'ダークモードへ切替'"
+      >
+        <lucide-icon [name]="uiService.isDarkMode ? SunIcon : MoonIcon"></lucide-icon>
+      </button>
+
+      <!-- 書き出しドロップダウン -->
+      <div class="export-dropdown group" [class.is-open]="isExportDropdownOpen" #exportDropdownRef>
+        <button class="btn btn-secondary dropdown-btn" (click)="toggleExportDropdown($event)">
+          <lucide-icon [name]="DownloadIcon" class="icon-left"></lucide-icon>
+          <span>書き出し</span>
+          <lucide-icon [name]="ChevronDownIcon" class="icon-right"></lucide-icon>
+        </button>
+
+        <div class="dropdown-menu">
+          <button (click)="downloadPdf()">
+            <lucide-icon [name]="FileTextIcon" class="drop-icon text-red"></lucide-icon>
+            PDF ドキュメント (.pdf)
+          </button>
+          <button (click)="downloadHtml()">
+            <lucide-icon [name]="FileCodeIcon" class="drop-icon text-blue"></lucide-icon>
+            単一HTML ページ (.html)
+          </button>
+          <button (click)="downloadMarkdown()">
+            <lucide-icon [name]="CodeIcon" class="drop-icon text-slate"></lucide-icon>
+            Markdown ファイル (.md)
+          </button>
+          <div class="dropdown-divider"></div>
+          <button (click)="copyMarkdownToClipboard()">
+            <lucide-icon [name]="CopyIcon" class="drop-icon text-emerald"></lucide-icon>
+            Markdownをクリップボードにコピー
+          </button>
+          <button (click)="printManual()">
+            <lucide-icon [name]="PrinterIcon" class="drop-icon text-purple"></lucide-icon>
+            ブラウザ印刷ダイアログを開く
+          </button>
+        </div>
+      </div>
+
+      <!-- 保存ボタン (Cmd/Ctrl + S) -->
+      <button
+        class="btn btn-primary save-btn"
+        [disabled]="saving"
+        (click)="saveManual()"
+        title="変更を保存 (ショートカット: Cmd/Ctrl + S)"
+      >
+        <lucide-icon [name]="saveSuccess ? CheckIcon : SaveIcon" class="icon-left"></lucide-icon>
+        <span>{{ saving ? '保存中...' : (saveSuccess ? '保存完了！' : '保存') }}</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- モバイル表示用タブ切替 -->
+  <div class="mobile-tabs no-print">
+    <button [class.active]="activeTab === 'edit'" (click)="activeTab = 'edit'">
+      <lucide-icon [name]="EditIcon" class="icon-left"></lucide-icon> 編集・メディア
+    </button>
+    <button [class.active]="activeTab === 'preview'" (click)="activeTab = 'preview'">
+      <lucide-icon [name]="EyeIcon" class="icon-left"></lucide-icon> プレビュー
+    </button>
+  </div>
+
+  <!-- メイン3カラムワークスペース -->
+  <main class="editor-workspace">
+
+    <!-- 左カラム: 動画プレイヤー & 静止画ライブラリ -->
+    <section
+      class="workspace-column media-column no-print"
+      *ngIf="showMediaColumn"
+      [class.mobile-hidden]="activeTab !== 'edit'"
+    >
+      <!-- 紐付け録画プレイヤーカード -->
+      <div class="card media-card" *ngIf="manual.video_path">
+        <div class="card-title-bar">
+          <div class="bar-title">
+            <lucide-icon [name]="VideoIcon" class="bar-icon"></lucide-icon>
+            <span>紐付け録画</span>
+          </div>
+
+          <div class="video-bar-actions">
+            <button
+              class="btn btn-sm btn-ai-video"
+              (click)="isAiVideoModalOpen = true"
+              title="この録画をGemini AIで解析して手順書本文と静止画を自動生成します"
+            >
+              <lucide-icon [name]="SparklesIcon" class="icon-left"></lucide-icon>
+              AI自動生成
+            </button>
+          </div>
+        </div>
+
+        <video
+          #videoPlayer
+          [src]="getVideoUrl()"
+          class="video-element"
+          (loadedmetadata)="onVideoLoadedMetadata()"
+          (timeupdate)="onVideoTimeUpdate()"
+          (seeking)="onVideoSeeking()"
+          (seeked)="onVideoSeeked()"
+          (play)="onVideoPlay()"
+          (pause)="onVideoPause()"
+        ></video>
+
+        <!-- シークバー・キーフレームマーカー・精密再生コントロール -->
+        <div class="video-controls-panel">
+          <div class="timeline-row">
+            <div class="seeker-container">
+              <input
+                type="range"
+                class="video-seeker"
+                min="0"
+                [max]="videoDuration || 100"
+                step="0.1"
+                [value]="seekerValue"
+                (pointerdown)="onSliderSeekStart()"
+                (mousedown)="onSliderSeekStart()"
+                (touchstart)="onSliderSeekStart()"
+                (input)="onSliderSeekInput($event)"
+                (change)="onSliderSeekChange($event)"
+              >
+              <!-- 切り出し済み静止画のタイムラインピンマーカー -->
+              <ng-container *ngIf="videoDuration > 0 && manual.images">
+                <ng-container *ngFor="let img of manual.images; let idx = index">
+                  <button
+                    *ngIf="img.timestamp !== null && img.timestamp !== undefined"
+                    type="button"
+                    class="timeline-marker"
+                    [style.left.%]="getMarkerPositionPercent(img.timestamp)"
+                    (click)="seekTo(img.timestamp, false)"
+                    [title]="'#' + (idx + 1) + ' (' + (img.timestamp | number:'1.1-1') + 's): ' + (img.description || '')"
+                  ></button>
+                </ng-container>
+              </ng-container>
+            </div>
+          </div>
+
+          <div class="controls-row">
+            <div class="time-display">
+              <span class="current-time">{{ videoCurrentTime | number:'1.1-1' }}s</span>
+              <span class="divider">/</span>
+              <span class="total-time">{{ videoDuration | number:'1.1-1' }}s</span>
+            </div>
+
+            <!-- 倍速切替セレクト -->
+            <div class="speed-selector">
+              <select
+                [ngModel]="playbackRate"
+                (ngModelChange)="setPlaybackRate($event)"
+                class="speed-select"
+                title="再生速度の切り替え"
+              >
+                <option *ngFor="let r of playbackRates" [ngValue]="r">{{ r }}x</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- コマ送り・秒スキップボタン行 -->
+          <div class="precision-seek-row">
+            <button class="seek-chip" (click)="skipSeconds(-5)" title="5秒戻る">-5s</button>
+            <button class="seek-chip" (click)="skipSeconds(-1)" title="1秒戻る">-1s</button>
+            <button class="seek-chip" (click)="skipSeconds(-0.2)" title="0.2秒コマ戻し">-0.2s</button>
+            <button class="ctrl-btn play-btn" (click)="togglePlay()" title="再生 / 一時停止">
+              <lucide-icon [name]="isPlaying ? PauseIcon : PlayIcon"></lucide-icon>
+            </button>
+            <button class="seek-chip" (click)="skipSeconds(0.2)" title="0.2秒コマ送り">+0.2s</button>
+            <button class="seek-chip" (click)="skipSeconds(1)" title="1秒進む">+1s</button>
+            <button class="seek-chip" (click)="skipSeconds(5)" title="5秒進む">+5s</button>
+          </div>
+
+          <!-- 静止画キャプチャアクション行 -->
+          <div class="capture-actions-row">
+            <button
+              class="btn btn-sm btn-secondary capture-action-btn"
+              [disabled]="isExtracting"
+              (click)="extractCurrentFrame(false)"
+              title="現在の再生シーンを静止画一覧に追加します"
+            >
+              <lucide-icon [name]="CameraIcon" class="icon-left"></lucide-icon>
+              {{ isExtracting ? '処理中...' : '静止画切り出し' }}
+            </button>
+            <button
+              class="btn btn-sm btn-primary capture-action-btn"
+              [disabled]="isExtracting"
+              (click)="extractCurrentFrame(true)"
+              title="現在の再生シーンを切り出し、直ちにエディタのカーソル位置へ挿入します"
+            >
+              <lucide-icon [name]="PlusIcon" class="icon-left"></lucide-icon>
+              切り出して本文へ挿入
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 使用画像・静止画一覧カード -->
+      <div class="card images-card">
+        <div class="card-title-bar">
+          <div class="bar-title">
+            <lucide-icon [name]="ImageIcon" class="bar-icon"></lucide-icon>
+            <span>使用画像 ({{ manual.images?.length || 0 }})</span>
+          </div>
+          <div class="card-title-actions">
+            <input
+              type="file"
+              #customFileInput
+              accept="image/*"
+              style="display: none;"
+              (change)="onCustomImageSelected($event)"
+            >
+            <button
+              class="btn btn-sm btn-secondary upload-img-btn"
+              [disabled]="isUploadingCustomImage"
+              (click)="triggerCustomImageUpload(customFileInput)"
+              title="PCから任意の画像ファイルをアップロードして追加します"
+            >
+              <lucide-icon [name]="UploadIcon" class="icon-left"></lucide-icon>
+              {{ isUploadingCustomImage ? '追加中...' : '画像を追加' }}
+            </button>
+          </div>
+        </div>
+        <p class="section-desc">画像クリックで動画位置へシーク。キャプションをクリックすると説明文を直接編集できます。</p>
+
+        <div *ngIf="!manual.images || manual.images.length === 0" class="no-images-msg">
+          <p>画像がまだありません。「画像を追加」からアップロードするか、動画の「静止画切り出し」で追加してください。</p>
+        </div>
+
+        <div class="images-grid" *ngIf="manual.images && manual.images.length > 0">
+          <div
+            *ngFor="let img of manual.images; let i = index"
+            class="image-item"
+            [class.is-used]="isImageUsedInContent(img)"
+            (click)="onImageClick(img)"
+          >
+            <div class="image-wrapper">
+              <img [src]="getAbsoluteImageUrl(img.image_path)" [alt]="img.description">
+
+              <!-- 本文使用中 / 未使用 バッジ -->
+              <span class="usage-badge" [class.used]="isImageUsedInContent(img)">
+                {{ isImageUsedInContent(img) ? '✓ 本文使用中' : '未使用' }}
+              </span>
+
+              <!-- タイムスタンプ または アップロード バッジ -->
+              <span class="timestamp-badge" *ngIf="img.timestamp !== null && img.timestamp !== undefined">
+                <lucide-icon [name]="PlayIcon" class="badge-icon"></lucide-icon>
+                {{ img.timestamp | number:'1.1-1' }}s
+              </span>
+              <span class="timestamp-badge uploaded-badge" *ngIf="img.timestamp === null || img.timestamp === undefined">
+                アップロード
+              </span>
+
+              <!-- 拡大プレビュートリガー -->
+              <div
+                class="hover-preview-trigger"
+                (mouseenter)="showHoverPreview(img, $event)"
+                (mouseleave)="hideHoverPreview()"
+                (click)="$event.stopPropagation()"
+                title="マウスオーバーで超拡大プレビューを表示"
+              >
+                <lucide-icon [name]="Maximize2Icon" class="preview-badge-icon"></lucide-icon>
+              </div>
+            </div>
+
+            <div class="image-info" (click)="$event.stopPropagation()">
+              <div class="image-info-header">
+                <span class="image-index">画像 #{{ i + 1 }}</span>
+              </div>
+
+              <!-- インラインキャプション編集 -->
+              <div class="caption-editor">
+                <input
+                  type="text"
+                  [(ngModel)]="img.description"
+                  (blur)="saveImageCaption(img)"
+                  (keydown.enter)="saveImageCaption(img)"
+                  class="caption-input"
+                  placeholder="画像の説明（キャプション）を入力..."
+                  title="Enterまたはフォーカス外しでキャプションを保存"
+                >
+              </div>
+
+              <div class="image-actions">
+                <button
+                  class="btn-icon btn-insert"
+                  (click)="insertImageToEditor(img, $event)"
+                  title="エディタのカーソル位置にこの画像を挿入"
+                >
+                  <lucide-icon [name]="PlusIcon" class="action-icon"></lucide-icon>
+                  挿入
+                </button>
+                <button
+                  class="btn-icon btn-edit-img"
+                  (click)="openImageEditor(img, $event)"
+                  title="アノテーション編集（四角・丸・矢印・番号スタンプ・テキスト・モザイク・切り抜き）"
+                >
+                  <lucide-icon [name]="EditIcon" class="action-icon"></lucide-icon>
+                  注釈・編集
+                </button>
+                <button
+                  class="btn-icon btn-delete"
+                  (click)="deleteImage(img, $event)"
+                  title="この画像を削除"
+                >
+                  <lucide-icon [name]="TrashIcon" class="action-icon"></lucide-icon>
+                  削除
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 中央カラム: リッチMarkdownエディタ & AI補正パネル -->
+    <section class="workspace-column editor-column no-print" [class.mobile-hidden]="activeTab !== 'edit'">
+      <div class="card text-editor-card">
+        <div class="card-title-bar">
+          <div class="bar-title">
+            <lucide-icon [name]="CodeIcon" class="bar-icon"></lucide-icon>
+            <span>Markdown エディタ</span>
+          </div>
+          <div class="card-title-actions">
+            <button
+              class="btn btn-sm view-toggle-btn"
+              [class.active]="showMediaColumn"
+              (click)="toggleMediaColumn()"
+              title="左側の動画・画像パネルの表示/非表示を切り替え"
+            >
+              <lucide-icon [name]="VideoIcon" class="icon-left"></lucide-icon>
+              <span>メディア {{ showMediaColumn ? '非表示' : '表示' }}</span>
+            </button>
+
+            <button
+              class="btn btn-sm view-toggle-btn"
+              [class.active]="showAiRefinePanel"
+              (click)="toggleAiRefinePanel()"
+              title="AI補正パネルの表示/非表示を切り替え"
+            >
+              <lucide-icon [name]="WandIcon" class="icon-left"></lucide-icon>
+              <span>AI補正 {{ showAiRefinePanel ? '非表示' : '表示' }}</span>
+            </button>
+
+            <button
+              class="btn btn-sm view-toggle-btn"
+              [class.active]="showPreviewPanel"
+              (click)="togglePreviewPanel()"
+              title="プレビュー画面の表示/非表示を切り替え"
+            >
+              <lucide-icon [name]="EyeIcon" class="icon-left"></lucide-icon>
+              <span>プレビュー {{ showPreviewPanel ? '非表示' : '表示' }}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- クイックMarkdown書式ツールバー -->
+        <div class="md-formatting-toolbar">
+          <button type="button" class="fmt-btn" (click)="insertFormat('h2')" title="大見出し (H2)">H2</button>
+          <button type="button" class="fmt-btn" (click)="insertFormat('h3')" title="中見出し (H3)">H3</button>
+          <button type="button" class="fmt-btn font-bold" (click)="insertFormat('bold')" title="太字強調">B</button>
+          <span class="fmt-sep"></span>
+          <button type="button" class="fmt-btn" (click)="insertFormat('list')" title="箇条書きリスト">・箇条書き</button>
+          <button type="button" class="fmt-btn" (click)="insertFormat('checklist')" title="完了確認チェックリスト">☑️ チェック</button>
+          <button type="button" class="fmt-btn" (click)="insertFormat('table')" title="Markdownテーブル挿入">📊 表</button>
+          <button type="button" class="fmt-btn" (click)="insertFormat('code')" title="コードブロック挿入">&lt;/&gt;</button>
+          <span class="fmt-sep"></span>
+          <button type="button" class="fmt-btn fmt-tip" (click)="insertFormat('tip')" title="ヒント・補足ボックス挿入">💡 ヒント</button>
+          <button type="button" class="fmt-btn fmt-note" (click)="insertFormat('note')" title="参考情報ボックス挿入">ℹ️ 補足</button>
+          <button type="button" class="fmt-btn fmt-warn" (click)="insertFormat('warning')" title="注意ボックス挿入">⚠️ 注意</button>
+          <button type="button" class="fmt-btn fmt-caution" (click)="insertFormat('caution')" title="警告ボックス挿入">🚨 警告</button>
+          <span class="fmt-sep"></span>
+          <button type="button" class="fmt-btn fmt-pagebreak" (click)="insertFormat('pagebreak')" title="PDF・印刷用の改ページタグを挿入">📄 改ページ</button>
+        </div>
+
+        <textarea
+          #editorTextarea
+          [(ngModel)]="manual.content"
+          (ngModelChange)="markDirty()"
+          class="markdown-textarea"
+          placeholder="# 手順書の作成&#10;&#10;ここにMarkdown形式で内容を記述してください..."
+        ></textarea>
+
+        <!-- ドキュメント統計フッターバー -->
+        <div class="editor-stats-bar">
+          <span>文字数: <strong>{{ charCount | number }}</strong> 文字</span>
+          <span>ステップ数: <strong>{{ stepCount }}</strong></span>
+          <span>登録画像: <strong>{{ manual.images?.length || 0 }}</strong> 枚</span>
+          <span>読了目安: 約 <strong>{{ readingTimeMinutes }}</strong> 分</span>
+          <span class="shortcut-hint">💾 Cmd/Ctrl + S で保存</span>
+        </div>
+      </div>
+
+      <!-- AIアシスタント補正パネル -->
+      <div class="card ai-refine-card" *ngIf="showAiRefinePanel">
+        <div class="card-title-bar">
+          <div class="bar-title">
+            <lucide-icon [name]="WandIcon" class="bar-icon ai-purple-icon"></lucide-icon>
+            <span>✨ AIアシスタントによる手順書ブラッシュアップ</span>
+          </div>
+
+          <div class="model-select-row">
+            <label class="model-select-label">
+              <lucide-icon [name]="SparklesIcon" class="model-label-icon"></lucide-icon>
+              <span>モデル:</span>
+            </label>
+            <select
+              *ngIf="aiModels.length > 0"
+              [(ngModel)]="selectedRefineModel"
+              class="model-select-dropdown"
+              [disabled]="isRefining || isLoadingModels"
+            >
+              <option
+                *ngFor="let model of aiModels"
+                [value]="model.id"
+              >
+                {{ model.name }} ({{ model.id }})
+              </option>
+            </select>
+            <a
+              *ngIf="!isLoadingModels && aiModels.length === 0"
+              routerLink="/settings"
+              class="btn btn-sm btn-secondary"
+              title="設定画面で使用するAIモデルを設定してください"
+            >
+              <lucide-icon [name]="SettingsIcon" class="icon-left"></lucide-icon>
+              <span>AIモデル未設定（設定画面を開く）</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="ai-refine-body">
+          <div class="preset-group">
+            <span class="preset-label">クイック指示:</span>
+            <div class="preset-buttons">
+              <button
+                *ngFor="let preset of presetInstructions"
+                class="preset-btn"
+                (click)="setPresetInstruction(preset.prompt)"
+                [disabled]="isRefining"
+              >
+                {{ preset.label }}
+              </button>
+            </div>
+          </div>
+
+          <div class="refine-input-row">
+            <textarea
+              [(ngModel)]="refineInstruction"
+              class="refine-textarea"
+              placeholder="例: 各手順の前に『> [!WARNING]』で注意点を追加し、初心者にもわかりやすい表現にリライトしてください。"
+              rows="2"
+              [disabled]="isRefining"
+            ></textarea>
+            <button
+              class="btn btn-primary refine-submit-btn"
+              (click)="applyAiRefine()"
+              [disabled]="isRefining || !refineInstruction.trim() || !selectedRefineModel"
+            >
+              <lucide-icon [name]="SparklesIcon" class="icon-left"></lucide-icon>
+              {{ isRefining ? 'AI補正中...' : 'AIで修正' }}
+            </button>
+          </div>
+
+          <div class="refine-alert alert-error" *ngIf="refineError">
+            {{ refineError }}
+          </div>
+          <div class="refine-alert alert-success" *ngIf="refineSuccessMessage">
+            {{ refineSuccessMessage }}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右カラム: リアルタイム印刷レイアウトプレビュー & 自動目次 -->
+    <section
+      class="workspace-column preview-column"
+      *ngIf="showPreviewPanel"
+      [class.mobile-hidden]="activeTab !== 'preview'"
+    >
+      <div class="card preview-card">
+        <div class="card-title-bar no-print">
+          <div class="bar-title">
+            <lucide-icon [name]="EyeIcon" class="bar-icon"></lucide-icon>
+            <span>ドキュメントプレビュー (印刷・PDF互換レイアウト)</span>
+          </div>
+          <div class="card-title-actions">
+            <button
+              class="btn btn-sm view-toggle-btn"
+              [class.active]="showTocOutline"
+              (click)="showTocOutline = !showTocOutline"
+              *ngIf="tocItems.length > 0"
+            >
+              <lucide-icon [name]="ListIcon" class="icon-left"></lucide-icon>
+              <span>目次 ({{ tocItems.length }})</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="paper-canvas">
+          <div class="document-paper preview-paper">
+            <!-- プレビューヘッダーバッジ行 -->
+            <div class="preview-badges-row">
+              <span class="preview-cat-badge">📁 {{ manual.category || '未分類' }}</span>
+              <span class="preview-status-badge" [attr.data-status]="manual.status">
+                {{ manual.status === 'published' ? '公開済' : (manual.status === 'review' ? 'レビュー中' : '下書き') }}
+              </span>
+              <ng-container *ngIf="manual.tags">
+                <span class="preview-tag-chip" *ngFor="let t of manual.tags.split(',')">
+                  <ng-container *ngIf="t.trim()">#{{ t.trim() }}</ng-container>
+                </span>
+              </ng-container>
+            </div>
+
+            <h1 class="preview-title">{{ manual.title }}</h1>
+            <div class="preview-meta">
+              <span>作成日: {{ manual.created_at | date:'yyyy/MM/dd HH:mm' }}</span>
+              <span>最終更新日: {{ manual.updated_at | date:'yyyy/MM/dd HH:mm' }}</span>
+              <span>読了目安: 約{{ readingTimeMinutes }}分</span>
+            </div>
+            <hr class="paper-divider">
+
+            <!-- 自動生成目次 (TOC Outline) -->
+            <div class="toc-outline-box" *ngIf="showTocOutline && tocItems.length > 0">
+              <div class="toc-header">
+                <lucide-icon [name]="ListIcon" class="toc-icon"></lucide-icon>
+                <span>目次構成 (アウトライン)</span>
+              </div>
+              <ul class="toc-list">
+                <li
+                  *ngFor="let item of tocItems"
+                  [class.toc-lv1]="item.level === 1"
+                  [class.toc-lv2]="item.level === 2"
+                  [class.toc-lv3]="item.level === 3"
+                >
+                  {{ item.text }}
+                </li>
+              </ul>
+            </div>
+
+            <!-- Markdown レンダリング本文 -->
+            <div class="markdown-rendered-content markdown-body">
+              <markdown [data]="getFormattedContent() || '*(手順書本文がまだ入力されていません。左側のエディタまたはAI自動生成で記述してください)*'"></markdown>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- 読み込み中 / エラー表示 -->
+<div class="state-container animate-fade-in" *ngIf="loading">
+  <div class="spinner"></div>
+  <p>手順書データを読み込んでいます...</p>
+</div>
+
+<div class="state-container error animate-fade-in" *ngIf="error">
+  <p>{{ error }}</p>
+  <button class="btn btn-secondary" routerLink="/">ダッシュボードへ戻る</button>
+</div>
+
+<!-- ==========================================================================
+     バージョン履歴 (Revisions) モーダル
+     ========================================================================== -->
+<div class="modal-overlay animate-fade-in no-print" *ngIf="isRevisionModalOpen" (click)="closeRevisionModal()">
+  <div class="revision-modal" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title">
+        <lucide-icon [name]="HistoryIcon" class="header-icon"></lucide-icon>
+        <span>バージョン履歴・ロールバック ({{ revisions.length }}件)</span>
+      </div>
+      <button class="close-btn" (click)="closeRevisionModal()">
+        <lucide-icon [name]="CloseIcon"></lucide-icon>
+      </button>
+    </div>
+
+    <div class="revision-modal-body">
+      <!-- 左側: リビジョン一覧 -->
+      <div class="revision-list-pane">
+        <div *ngIf="revisions.length === 0" class="empty-revisions">
+          まだ保存されたバージョン履歴がありません。
+        </div>
+        <div
+          *ngFor="let rev of revisions; let idx = index"
+          class="revision-item"
+          [class.active]="selectedRevision?.id === rev.id"
+          (click)="selectedRevision = rev"
+        >
+          <div class="rev-item-top">
+            <span class="rev-badge">v{{ rev.revision_number || (revisions.length - idx) }}</span>
+            <span class="rev-date">{{ rev.created_at | date:'yyyy/MM/dd HH:mm:ss' }}</span>
+          </div>
+          <div class="rev-summary">{{ rev.change_summary || '変更履歴スナップショット' }}</div>
+          <div class="rev-meta">{{ (rev.content || '').length | number }} 文字</div>
+        </div>
+      </div>
+
+      <!-- 右側: 選択したリビジョンのプレビューと復元ボタン -->
+      <div class="revision-preview-pane" *ngIf="selectedRevision">
+        <div class="rev-preview-header">
+          <div>
+            <h4>履歴 #{{ selectedRevision.revision_number || selectedRevision.id }}: {{ selectedRevision.title }}</h4>
+            <p class="rev-preview-sub">{{ selectedRevision.change_summary }} ({{ selectedRevision.created_at | date:'yyyy/MM/dd HH:mm:ss' }})</p>
+          </div>
+          <button
+            class="btn btn-primary"
+            [disabled]="isRestoringRevision"
+            (click)="restoreSelectedRevision(selectedRevision)"
+          >
+            <lucide-icon [name]="RotateCcwIcon" class="icon-left"></lucide-icon>
+            {{ isRestoringRevision ? '復元中...' : 'このバージョンを復元' }}
+          </button>
+        </div>
+        <pre class="rev-raw-content">{{ selectedRevision.content }}</pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==========================================================================
+     既存動画からのAI自動生成モーダル
+     ========================================================================== -->
+<div class="modal-overlay animate-fade-in no-print" *ngIf="isAiVideoModalOpen" (click)="isAiVideoModalOpen = false">
+  <div class="ai-video-modal" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title">
+        <lucide-icon [name]="SparklesIcon" class="header-icon"></lucide-icon>
+        <span>紐付け録画からAIで手順書を自動生成</span>
+      </div>
+      <button class="close-btn" (click)="isAiVideoModalOpen = false">
+        <lucide-icon [name]="CloseIcon"></lucide-icon>
+      </button>
+    </div>
+
+    <div class="ai-video-modal-body">
+      <p class="modal-desc">
+        現在の手順書に紐付いている動画ファイルをGemini AIで解析し、手順書本文と重要シーンの静止画を自動生成します。（現在の本文は自動的にバージョン履歴にバックアップされます）
+      </p>
+
+      <div class="form-group">
+        <label>使用AIモデル</label>
+        <select *ngIf="aiModels.length > 0" [(ngModel)]="selectedRefineModel" class="modal-input">
+          <option *ngFor="let m of aiModels" [value]="m.id">
+            {{ m.name }} ({{ m.id }})
+          </option>
+        </select>
+        <div *ngIf="!isLoadingModels && aiModels.length === 0" class="refine-alert alert-error" style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+          <span>使用するAIモデルが設定されていません。設定画面からモデルをダウンロード・選択してください。</span>
+          <a routerLink="/settings" class="btn btn-sm btn-secondary">設定画面へ</a>
+        </div>
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-group">
+          <label>構成テンプレート</label>
+          <select [(ngModel)]="aiVideoTemplate" class="modal-input">
+            <option value="standard">📘 標準業務マニュアル</option>
+            <option value="beginner">🔰 初心者向け丁寧ガイド</option>
+            <option value="checklist">☑️ チェックリスト・確認手順</option>
+            <option value="sop">🏢 標準作業手順書 (SOP)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>記述の詳細度</label>
+          <select [(ngModel)]="aiVideoDetailLevel" class="modal-input">
+            <option value="concise">⚡ 簡潔（要点のみ）</option>
+            <option value="normal">⚖️ 標準（バランス重視）</option>
+            <option value="detailed">🔬 詳細（全操作・補足網羅）</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>追加の指示プロンプト（任意）</label>
+        <textarea
+          [(ngModel)]="aiVideoPrompt"
+          class="modal-input"
+          rows="3"
+          placeholder="例: 管理画面での権限設定手順に焦点を当て、注意点を強調してください。"
+        ></textarea>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <span class="modal-hint">※ 解析には動画の長さに応じて30秒〜2分程度かかります</span>
+      <div class="modal-buttons">
+        <button class="btn btn-secondary" (click)="isAiVideoModalOpen = false" [disabled]="isGeneratingFromVideo">キャンセル</button>
+        <button class="btn btn-primary" (click)="runGenerateFromVideo()" [disabled]="isGeneratingFromVideo || !selectedRefineModel">
+          <lucide-icon [name]="SparklesIcon" class="icon-left"></lucide-icon>
+          {{ isGeneratingFromVideo ? 'AI解析・生成中...' : 'AI自動生成を実行' }}
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==========================================================================
+     Pro Canvas 静止画アノテーションエディタモーダル (v3 Argon Edition)
+     ========================================================================== -->
+<div class="modal-overlay animate-fade-in no-print" *ngIf="isImageEditorOpen">
+  <div class="image-editor-modal">
+    <div class="modal-header">
+      <div class="modal-title">
+        <lucide-icon [name]="EditIcon" class="header-icon"></lucide-icon>
+        <span>Pro 静止画アノテーション編集（図形・番号スタンプ・テキスト・モザイク・切り抜き）</span>
+      </div>
+      <button class="close-btn" (click)="closeImageEditor()">
+        <lucide-icon [name]="CloseIcon"></lucide-icon>
+      </button>
+    </div>
+
+    <!-- ツールバー -->
+    <div class="editor-toolbar">
+      <!-- 描画ツール選択 -->
+      <div class="toolbar-group">
+        <span class="toolbar-label">ツール:</span>
+        <button
+          class="tool-btn"
+          [class.active]="selectedTool === 'rect'"
+          (click)="selectTool('rect')"
+          title="四角枠をドラッグで描画"
+        >
+          <lucide-icon [name]="SquareIcon"></lucide-icon>
+          <span>四角</span>
+        </button>
+        <button
+          class="tool-btn"
+          [class.active]="selectedTool === 'circle'"
+          (click)="selectTool('circle')"
+          title="丸・楕円枠をドラッグで描画"
+        >
+          <lucide-icon [name]="CircleIcon"></lucide-icon>
+          <span>丸枠</span>
+        </button>
+        <button
+          class="tool-btn"
+          [class.active]="selectedTool === 'arrow'"
+          (click)="selectTool('arrow')"
+          title="矢印をドラッグで描画"
+        >
+          <lucide-icon [name]="ArrowIcon"></lucide-icon>
+          <span>矢印</span>
+        </button>
+        <button
+          class="tool-btn"
+          [class.active]="selectedTool === 'badge'"
+          (click)="selectTool('badge')"
+          title="クリックした位置に連番スタンプ (1, 2, 3...) を配置"
+        >
+          <lucide-icon [name]="HashIcon"></lucide-icon>
+          <span>番号 (#{{ badgeNumber }})</span>
+        </button>
+        <button
+          class="tool-btn"
+          [class.active]="selectedTool === 'text'"
+          (click)="selectTool('text')"
+          title="クリックした位置にテキスト注釈ラベルを配置"
+        >
+          <lucide-icon [name]="TypeIcon"></lucide-icon>
+          <span>テキスト</span>
+        </button>
+        <button
+          class="tool-btn"
+          [class.active]="selectedTool === 'highlight'"
+          (click)="selectTool('highlight')"
+          title="ドラッグ範囲を半透明の蛍光マーカーで強調"
+        >
+          <span>🖍️ 蛍光ペン</span>
+        </button>
+        <button
+          class="tool-btn"
+          [class.active]="selectedTool === 'mosaic'"
+          (click)="selectTool('mosaic')"
+          title="ドラッグ範囲にモザイク処理をかけて機密情報を隠す"
+        >
+          <lucide-icon [name]="GridIcon"></lucide-icon>
+          <span>モザイク</span>
+        </button>
+        <button
+          class="tool-btn"
+          [class.active]="selectedTool === 'crop'"
+          (click)="selectTool('crop')"
+          title="ドラッグ範囲で画像をトリミング（切り抜き）"
+        >
+          <lucide-icon [name]="CropIcon"></lucide-icon>
+          <span>切り抜き</span>
+        </button>
+      </div>
+
+      <!-- 番号スタンプ用サブ設定 -->
+      <div class="toolbar-group sub-tool-config" *ngIf="selectedTool === 'badge'">
+        <span class="toolbar-label">次の番号:</span>
+        <input type="number" [(ngModel)]="badgeNumber" min="1" max="99" class="badge-num-input">
+      </div>
+
+      <!-- テキスト注釈用サブ設定 -->
+      <div class="toolbar-group sub-tool-config" *ngIf="selectedTool === 'text'">
+        <span class="toolbar-label">ラベル文字:</span>
+        <input type="text" [(ngModel)]="annotationText" class="annotation-text-input" placeholder="注釈テキストを入力...">
+      </div>
+
+      <div class="toolbar-divider"></div>
+
+      <!-- カラー選択 -->
+      <div class="toolbar-group" *ngIf="selectedTool !== 'crop' && selectedTool !== 'mosaic'">
+        <span class="toolbar-label">色:</span>
+        <div class="color-picker-group">
+          <button
+            *ngFor="let c of colorOptions"
+            class="color-btn"
+            [class.active]="selectedColor === c.value"
+            [style.backgroundColor]="c.value"
+            [title]="c.name"
+            (click)="selectedColor = c.value"
+          ></button>
+        </div>
+      </div>
+
+      <!-- 線の太さ -->
+      <div class="toolbar-group" *ngIf="selectedTool === 'rect' || selectedTool === 'circle' || selectedTool === 'arrow'">
+        <span class="toolbar-label">太さ:</span>
+        <select [(ngModel)]="selectedLineWidth" class="width-select">
+          <option *ngFor="let w of lineWidthOptions" [value]="w.value">{{ w.label }}</option>
+        </select>
+      </div>
+
+      <!-- 画像リサイズ -->
+      <div class="toolbar-group">
+        <span class="toolbar-label">縮小:</span>
+        <button class="tool-btn btn-compact" (click)="resizeImage(100)" title="100%サイズ">100%</button>
+        <button class="tool-btn btn-compact" (click)="resizeImage(75)" title="75%に縮小">75%</button>
+        <button class="tool-btn btn-compact" (click)="resizeImage(50)" title="50%に縮小">50%</button>
+      </div>
+
+      <!-- Undo / Redo / 切り抜き確定 / リセット -->
+      <div class="toolbar-group actions-group">
+        <button
+          class="btn btn-sm btn-primary apply-crop-btn"
+          *ngIf="selectedTool === 'crop' && cropSelected"
+          (click)="applyCrop()"
+        >
+          <lucide-icon [name]="CropIcon" class="icon-left"></lucide-icon>
+          選択範囲で切り抜き実行
+        </button>
+        <button
+          class="btn btn-sm btn-outline"
+          (click)="undoCanvas()"
+          [disabled]="historyStack.length <= 1"
+          title="元に戻す (Undo)"
+        >
+          <lucide-icon [name]="UndoIcon" class="icon-left"></lucide-icon>
+          戻す
+        </button>
+        <button
+          class="btn btn-sm btn-outline"
+          (click)="redoCanvas()"
+          [disabled]="redoStack.length === 0"
+          title="やり直す (Redo)"
+        >
+          <lucide-icon [name]="RedoIcon" class="icon-left"></lucide-icon>
+          進む
+        </button>
+        <button class="btn btn-sm btn-ghost" (click)="resetCanvas()" title="編集前の元画像にリセット">
+          初期化
+        </button>
+      </div>
+    </div>
+
+    <!-- キャンバス描画領域 -->
+    <div class="canvas-viewport">
+      <canvas
+        #editorCanvas
+        class="interactive-canvas"
+        (mousedown)="onCanvasMouseDown($event)"
+        (mousemove)="onCanvasMouseMove($event)"
+        (mouseup)="onCanvasMouseUp($event)"
+      ></canvas>
+    </div>
+
+    <div class="modal-footer">
+      <span class="modal-hint">
+        <ng-container *ngIf="selectedTool === 'badge'">💡 画像上をクリックすると丸付き番号スタンプを配置し、自動的に番号が+1されます</ng-container>
+        <ng-container *ngIf="selectedTool === 'text'">💡 画像上をクリックすると入力したテキスト注釈ラベルを配置します</ng-container>
+        <ng-container *ngIf="selectedTool === 'mosaic'">💡 隠したい個人情報やパスワードの上をドラッグするとモザイク処理が適用されます</ng-container>
+        <ng-container *ngIf="selectedTool !== 'badge' && selectedTool !== 'text' && selectedTool !== 'mosaic'">💡 画像上でドラッグすると選択した図形や切り抜き範囲を描画できます</ng-container>
+      </span>
+      <div class="modal-buttons">
+        <button class="btn btn-secondary" (click)="closeImageEditor()" [disabled]="isSavingEditedImage">キャンセル</button>
+        <button class="btn btn-primary" (click)="saveEditedImage()" [disabled]="isSavingEditedImage">
+          <span *ngIf="!isSavingEditedImage">💾 画像を保存して反映</span>
+          <span *ngIf="isSavingEditedImage">保存中...</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 超拡大ホバープレビューポップオーバー (90vw / 88vh) -->
+<div *ngIf="hoverPreviewImage" class="image-hover-popover no-print">
+  <div class="hover-popover-header">
+    <span class="popover-title">🔍 超拡大プレビュー: {{ hoverPreviewImage.description || '静止画' }}</span>
+    <span class="popover-badge" *ngIf="hoverPreviewImage.timestamp !== null && hoverPreviewImage.timestamp !== undefined">
+      {{ hoverPreviewImage.timestamp | number:'1.1-1' }}s
+    </span>
+  </div>
+  <div class="hover-popover-body">
+    <img [src]="getAbsoluteImageUrl(hoverPreviewImage.image_path)" [alt]="hoverPreviewImage.description" class="popover-img">
+  </div>
+</div>

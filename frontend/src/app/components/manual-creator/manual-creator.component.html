@@ -1,0 +1,399 @@
+<div class="app-layout">
+  <!-- Sidebar Navigation -->
+  <aside class="sidebar" [class.collapsed]="uiService.isSidebarCollapsed">
+    <div class="sidebar-brand-row">
+      <a class="brand" routerLink="/">
+        <div class="brand-icon">
+          <lucide-icon [name]="SparklesIcon"></lucide-icon>
+        </div>
+        <div class="brand-text-col" *ngIf="!uiService.isSidebarCollapsed">
+          <div class="brand-title-row">
+            <h1 class="brand-title">ManualAI</h1>
+            <span class="v3-pill">v3 Argon</span>
+          </div>
+          <span class="brand-sub">AI手順書作成ツール</span>
+        </div>
+      </a>
+      <button
+        class="sidebar-collapse-btn"
+        (click)="uiService.toggleSidebar()"
+        [title]="uiService.isSidebarCollapsed ? 'サイドバーを展開' : 'サイドバーを折りたたむ'"
+      >
+        <lucide-icon [name]="uiService.isSidebarCollapsed ? ChevronRightIcon : ChevronLeftIcon" style="width: 15px; height: 15px;"></lucide-icon>
+      </button>
+    </div>
+
+    <nav class="nav-menu">
+      <a class="nav-item" routerLink="/">
+        <lucide-icon [name]="DashboardIcon" class="nav-icon"></lucide-icon>
+        <span *ngIf="!uiService.isSidebarCollapsed">ダッシュボード</span>
+      </a>
+      <a class="nav-item active" routerLink="/create">
+        <lucide-icon [name]="PlusIcon" class="nav-icon"></lucide-icon>
+        <span *ngIf="!uiService.isSidebarCollapsed">新規作成</span>
+      </a>
+      <a class="nav-item" routerLink="/settings">
+        <lucide-icon [name]="SettingsIcon" class="nav-icon"></lucide-icon>
+        <span *ngIf="!uiService.isSidebarCollapsed">設定</span>
+      </a>
+
+      <ng-container *ngIf="!uiService.isSidebarCollapsed">
+        <hr class="sidebar-divider">
+        <div class="recent-manuals-section">
+          <span class="sidebar-section-title">最近の手順書 (直近5件)</span>
+          <div class="recent-list">
+            <a
+              *ngFor="let rm of recentManuals"
+              [routerLink]="['/edit', rm.id]"
+              class="recent-item"
+              [title]="rm.title"
+            >
+              <lucide-icon [name]="FileTextIcon" class="recent-icon"></lucide-icon>
+              <span class="recent-title">{{ rm.title }}</span>
+            </a>
+            <span *ngIf="!recentManuals || recentManuals.length === 0" class="no-recent">手順書がありません</span>
+          </div>
+        </div>
+      </ng-container>
+    </nav>
+  </aside>
+
+  <!-- Main Canvas -->
+  <main class="main-canvas">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="header-left">
+        <button class="back-btn" routerLink="/" title="ダッシュボードへ戻る">
+          <lucide-icon [name]="ArrowLeftIcon"></lucide-icon>
+        </button>
+        <div>
+          <h2 class="header-title">動画から手順書を新規作成</h2>
+          <span class="header-subtitle">AIマルチモーダル解析または手動キャプチャモードで作成を開始します</span>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <button
+          class="btn btn-secondary icon-only-btn"
+          (click)="uiService.toggleTheme()"
+          [title]="uiService.isDarkMode ? 'ライトモードに切り替え' : 'ダークモードに切り替え'"
+        >
+          <lucide-icon [name]="uiService.isDarkMode ? SunIcon : MoonIcon" style="width: 17px; height: 17px;"></lucide-icon>
+        </button>
+
+        <button class="btn btn-secondary key-settings-btn" routerLink="/settings" title="システム設定（APIキー・AIモデル設定）">
+          <lucide-icon [name]="SettingsIcon" class="icon-left"></lucide-icon>
+          <span>設定 (APIキー: <strong>{{ activeKeyLabel ? activeKeyLabel : '未設定' }}</strong>)</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Form Content Area -->
+    <div class="creator-container">
+      <div class="form-wrapper animate-slide-up">
+
+        <!-- Error Alert -->
+        <div class="alert alert-error" *ngIf="errorMessage">
+          <lucide-icon [name]="AlertIcon" class="alert-icon"></lucide-icon>
+          <span>{{ errorMessage }}</span>
+        </div>
+
+        <!-- Step 1: Video File Upload & Instant Preview -->
+        <div class="card form-card">
+          <div class="card-header">
+            <div class="card-icon-badge">
+              <lucide-icon [name]="VideoFileIcon"></lucide-icon>
+            </div>
+            <div>
+              <h3 class="card-title">1. 操作動画の選択 & プレビュー確認</h3>
+              <p class="card-subtitle">画面録画や作業動画（MP4, MOV, WebM など）をドラッグ＆ドロップしてください。</p>
+            </div>
+          </div>
+
+          <div
+            class="dropzone"
+            *ngIf="!selectedFile"
+            (dragover)="onDragOver($event)"
+            (drop)="onDrop($event)"
+            (click)="fileInput.click()"
+          >
+            <input
+              #fileInput
+              type="file"
+              accept="video/*"
+              class="hidden-input"
+              (change)="onFileSelected($event)"
+            >
+            <div class="dropzone-content">
+              <div class="upload-circle">
+                <lucide-icon [name]="UploadIcon" class="upload-icon"></lucide-icon>
+              </div>
+              <p class="dropzone-title">動画ファイルをここにドラッグ＆ドロップ</p>
+              <p class="dropzone-sub">または <span class="browse-link">PCからファイルを選択</span></p>
+              <span class="file-hint">推奨: 1〜10分程度の操作録画（音声なし・英語UIの動画でも日本語手順書を生成可能）</span>
+            </div>
+          </div>
+
+          <!-- Selected Video Local Preview Panel -->
+          <div class="selected-video-panel" *ngIf="selectedFile">
+            <div class="video-preview-box" *ngIf="videoPreviewUrl">
+              <video
+                [src]="videoPreviewUrl"
+                controls
+                class="local-preview-video"
+                (loadedmetadata)="onPreviewVideoMetadata($event)"
+              ></video>
+            </div>
+            <div class="selected-file-meta">
+              <div class="file-status-badge">
+                <lucide-icon [name]="CheckIcon" class="check-icon"></lucide-icon>
+                <span>動画読み込み完了</span>
+              </div>
+              <h4 class="file-name">{{ selectedFile.name }}</h4>
+              <div class="video-specs-grid">
+                <div class="spec-item">
+                  <span class="spec-label">ファイル容量</span>
+                  <span class="spec-val">{{ (selectedFile.size / (1024 * 1024)) | number:'1.1-2' }} MB</span>
+                </div>
+                <div class="spec-item" *ngIf="videoDurationSec !== null">
+                  <span class="spec-label">再生時間</span>
+                  <span class="spec-val">{{ formatDuration(videoDurationSec) }}</span>
+                </div>
+                <div class="spec-item" *ngIf="videoResolution">
+                  <span class="spec-label">解像度</span>
+                  <span class="spec-val">{{ videoResolution }}</span>
+                </div>
+              </div>
+              <button class="btn btn-secondary btn-sm change-video-btn" (click)="clearSelectedFile($event)">
+                別の動画ファイルを選択し直す
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 2: Template & Detail Level -->
+        <div class="card form-card">
+          <div class="card-header">
+            <div class="card-icon-badge badge-indigo">
+              <lucide-icon [name]="SlidersIcon"></lucide-icon>
+            </div>
+            <div>
+              <h3 class="card-title">2. 手順書の構成テンプレート & 詳細度</h3>
+              <p class="card-subtitle">用途や対象読者に合わせて、AIが作成するマニュアルの章立て・文体を最適化します。</p>
+            </div>
+          </div>
+
+          <div class="template-grid">
+            <div
+              *ngFor="let tpl of templates"
+              class="template-card"
+              [class.selected]="selectedTemplate === tpl.id"
+              (click)="selectedTemplate = tpl.id"
+            >
+              <div class="tpl-top">
+                <span class="tpl-name">{{ tpl.name }}</span>
+                <span class="tpl-badge">{{ tpl.badge }}</span>
+              </div>
+              <p class="tpl-desc">{{ tpl.desc }}</p>
+            </div>
+          </div>
+
+          <div class="detail-level-bar">
+            <span class="detail-bar-label">解説の詳しさ:</span>
+            <div class="detail-options">
+              <button
+                type="button"
+                *ngFor="let dl of detailLevels"
+                class="detail-pill-btn"
+                [class.active]="selectedDetailLevel === dl.id"
+                (click)="selectedDetailLevel = dl.id"
+              >
+                <span class="dl-title">{{ dl.label }}</span>
+                <span class="dl-sub">{{ dl.desc }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 3: AI Model Selection -->
+        <div class="card form-card">
+          <div class="card-header model-section-header">
+            <div class="card-header-left">
+              <div class="card-icon-badge badge-indigo">
+                <lucide-icon [name]="SparklesIcon"></lucide-icon>
+              </div>
+              <div>
+                <h3 class="card-title">3. 解析に使用する Gemini AI モデル</h3>
+                <p class="card-subtitle">設定画面で選択・有効化したAIモデルから、動画解析に使用するモデルを選択します。</p>
+              </div>
+            </div>
+            <button type="button" class="btn btn-sm btn-secondary" routerLink="/settings">
+              <lucide-icon [name]="SettingsIcon" class="icon-left"></lucide-icon>
+              <span>使用モデルの変更</span>
+            </button>
+          </div>
+
+          <div class="models-loading-notice" *ngIf="isLoadingModels">
+            <span>使用可能なAIモデルを読み込んでいます...</span>
+          </div>
+
+          <div class="models-empty-notice" *ngIf="!isLoadingModels && aiModels.length === 0">
+            <lucide-icon [name]="AlertIcon" class="empty-notice-icon"></lucide-icon>
+            <div class="empty-notice-body">
+              <h4>使用するAIモデルが設定されていません</h4>
+              <p>設定画面から利用可能なGemini AIモデルの一覧をダウンロードし、選択肢として使用するモデルを設定してください。</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" routerLink="/settings">
+              <lucide-icon [name]="SettingsIcon" class="icon-left"></lucide-icon>
+              <span>設定画面を開く</span>
+            </button>
+          </div>
+
+          <div class="model-selection-grid" *ngIf="!isLoadingModels && aiModels.length > 0">
+            <label
+              *ngFor="let model of aiModels"
+              class="model-card"
+              [class.selected]="selectedModel === model.id"
+              (click)="selectModel(model.id)"
+            >
+              <input
+                type="radio"
+                name="aiModel"
+                [value]="model.id"
+                [(ngModel)]="selectedModel"
+                class="hidden-radio"
+              >
+              <div class="model-card-header">
+                <span class="model-name">{{ model.name }}</span>
+                <code class="model-id-pill">{{ model.id }}</code>
+              </div>
+              <p class="model-desc" *ngIf="model.description">{{ model.description }}</p>
+            </label>
+          </div>
+        </div>
+
+        <!-- Step 4: Metadata & Custom Prompt Instructions -->
+        <div class="card form-card">
+          <div class="card-header">
+            <div class="card-icon-badge">
+              <lucide-icon [name]="TagIcon"></lucide-icon>
+            </div>
+            <div>
+              <h3 class="card-title">4. メタ情報 & AIへの追加指示（オプション）</h3>
+              <p class="card-subtitle">未入力の項目はAIが動画内容から自動的に適切なタイトル・カテゴリ・タグを設定します。</p>
+            </div>
+          </div>
+
+          <div class="meta-inputs-grid">
+            <div class="field-box">
+              <label>手順書タイトル（空欄でAI自動命名）</label>
+              <input
+                type="text"
+                [(ngModel)]="customTitle"
+                placeholder="例: 月次経費精算システムの申請手順"
+                class="meta-input"
+              >
+            </div>
+            <div class="field-box">
+              <label>カテゴリ</label>
+              <select [(ngModel)]="selectedCategory" class="meta-input">
+                <option value="">✨ AIに自動判定させる</option>
+                <option *ngFor="let c of categories" [value]="c">{{ c }}</option>
+              </select>
+            </div>
+            <div class="field-box">
+              <label>検索タグ（カンマ区切り・空欄でAI自動抽出）</label>
+              <input
+                type="text"
+                [(ngModel)]="customTags"
+                placeholder="例: 経理, 新人研修, 申請フロー"
+                class="meta-input"
+              >
+            </div>
+          </div>
+
+          <div class="quick-chips-section">
+            <span class="chips-label">ワンクリック指示追加:</span>
+            <div class="chips-list">
+              <button
+                type="button"
+                *ngFor="let chip of quickPromptChips"
+                class="prompt-chip-btn"
+                (click)="addPromptChip(chip)"
+              >
+                + {{ chip }}
+              </button>
+            </div>
+          </div>
+
+          <textarea
+            [(ngModel)]="promptInstruction"
+            class="prompt-textarea"
+            placeholder="AIへの特別な指示があれば入力してください（例: 専門用語を避けて新人向けに記述し、金額確認のステップに警告枠を入れてください）"
+            rows="3"
+          ></textarea>
+        </div>
+
+        <!-- Progress Stepper Card -->
+        <div class="status-card animate-fade-in" *ngIf="isUploading || isGenerating">
+          <div class="status-stepper">
+            <div class="step-node" [class.active]="isUploading" [class.done]="isGenerating">
+              <span class="node-num">1</span>
+              <span class="node-label">動画アップロード</span>
+            </div>
+            <div class="step-line" [class.done]="isGenerating"></div>
+            <div class="step-node" [class.active]="isGenerating">
+              <span class="node-num">2</span>
+              <span class="node-label">Gemini 映像・音声解析 & キーフレーム抽出</span>
+            </div>
+            <div class="step-line"></div>
+            <div class="step-node">
+              <span class="node-num">3</span>
+              <span class="node-label">エディタ起動</span>
+            </div>
+          </div>
+
+          <div class="status-content">
+            <div class="spinner"></div>
+
+            <div class="status-text" *ngIf="isUploading">
+              <h4>動画ファイルをサーバーへアップロードしています...</h4>
+              <div class="progress-bar-bg">
+                <div class="progress-bar-fill" [style.width.%]="uploadProgress"></div>
+              </div>
+              <span class="progress-percent">{{ uploadProgress }}% 完了</span>
+            </div>
+
+            <div class="status-text" *ngIf="isGenerating">
+              <h4>AI ({{ selectedModel }}) が動画を解析し手順書を構築中...</h4>
+              <p>映像内の重要操作シーンの特定、OpenCVによる高画質静止画切り出し、およびMarkdown文書化を実行しています（通常15〜45秒程度）。</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="form-actions">
+          <button
+            class="btn btn-secondary btn-direct-edit"
+            [disabled]="!selectedFile || isUploading || isGenerating"
+            (click)="createManualWithoutAi()"
+            title="AI解析をスキップし、動画から手動で静止画を切り出して手順書を作成します"
+          >
+            <lucide-icon [name]="EditIcon" class="icon-left"></lucide-icon>
+            {{ isUploading && !isGenerating ? 'アップロード中...' : 'AIを使わず手動編集へ進む' }}
+          </button>
+
+          <button
+            class="btn btn-primary btn-submit"
+            [disabled]="!selectedFile || !selectedModel || isUploading || isGenerating"
+            (click)="generateManual()"
+          >
+            <lucide-icon [name]="SparklesIcon" class="icon-left"></lucide-icon>
+            {{ isGenerating ? 'AIで手順書を構築中...' : (isUploading ? 'アップロード中...' : 'AIで手順書を自動生成する') }}
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </main>
+</div>

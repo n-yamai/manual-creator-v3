@@ -1,0 +1,458 @@
+<div class="app-layout">
+  <!-- Sidebar Navigation -->
+  <aside class="sidebar" [class.collapsed]="uiService.isSidebarCollapsed">
+    <div class="sidebar-brand-row">
+      <a class="brand" routerLink="/">
+        <div class="brand-icon">
+          <lucide-icon [name]="SparklesIcon"></lucide-icon>
+        </div>
+        <div class="brand-text-col" *ngIf="!uiService.isSidebarCollapsed">
+          <div class="brand-title-row">
+            <h1 class="brand-title">ManualAI</h1>
+            <span class="v3-pill">v3 Argon</span>
+          </div>
+          <span class="brand-sub">AI手順書作成ツール</span>
+        </div>
+      </a>
+      <button
+        class="sidebar-collapse-btn"
+        (click)="uiService.toggleSidebar()"
+        [title]="uiService.isSidebarCollapsed ? 'サイドバーを展開' : 'サイドバーを折りたたむ'"
+      >
+        <lucide-icon [name]="uiService.isSidebarCollapsed ? ChevronRightIcon : ChevronLeftIcon" style="width: 15px; height: 15px;"></lucide-icon>
+      </button>
+    </div>
+
+    <nav class="nav-menu">
+      <a class="nav-item" routerLink="/" title="ダッシュボード">
+        <lucide-icon [name]="DashboardIcon" class="nav-icon"></lucide-icon>
+        <span *ngIf="!uiService.isSidebarCollapsed">ダッシュボード</span>
+      </a>
+      <a class="nav-item" routerLink="/create" title="新規手順書を作成">
+        <lucide-icon [name]="PlusIcon" class="nav-icon"></lucide-icon>
+        <span *ngIf="!uiService.isSidebarCollapsed">新規作成</span>
+      </a>
+      <a class="nav-item active" routerLink="/settings" title="設定">
+        <lucide-icon [name]="SettingsIcon" class="nav-icon"></lucide-icon>
+        <span *ngIf="!uiService.isSidebarCollapsed">設定</span>
+      </a>
+
+      <ng-container *ngIf="!uiService.isSidebarCollapsed">
+        <hr class="sidebar-divider">
+        <div class="recent-manuals-section">
+          <span class="sidebar-section-title">最近の手順書 (直近5件)</span>
+          <div class="recent-list">
+            <a
+              *ngFor="let rm of recentManuals"
+              [routerLink]="['/edit', rm.id]"
+              class="recent-item"
+              [title]="rm.title"
+            >
+              <lucide-icon [name]="FileTextIcon" class="recent-icon"></lucide-icon>
+              <span class="recent-title">{{ rm.title }}</span>
+            </a>
+            <span *ngIf="!recentManuals || recentManuals.length === 0" class="no-recent">手順書がありません</span>
+          </div>
+        </div>
+      </ng-container>
+    </nav>
+
+    <div class="sidebar-footer" *ngIf="!uiService.isSidebarCollapsed">
+      <div class="engine-badge-box">
+        <div class="engine-badge-header">
+          <span class="engine-label">AI ENGINE STATUS</span>
+          <span class="engine-dot" [style.background-color]="savedModelIds.size > 0 ? '#10b981' : '#f59e0b'"></span>
+        </div>
+        <span class="engine-model-name">
+          {{ savedModelIds.size > 0 ? '使用モデル: ' + savedModelIds.size + '件 設定済' : 'AIモデル未設定' }}
+        </span>
+        <span class="engine-sub">APIキー: {{ activeKeyDisplayLabel }}</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Canvas -->
+  <main class="main-canvas">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="header-left">
+        <button class="back-btn" routerLink="/" title="ダッシュボードへ戻る">
+          <lucide-icon [name]="ArrowLeftIcon"></lucide-icon>
+        </button>
+        <div>
+          <h2 class="header-title">システム設定</h2>
+          <span class="header-subtitle">APIキーの管理、Gemini AIモデル一覧の更新、および使用するモデルの選択を行います</span>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <button
+          class="btn btn-secondary icon-only-btn"
+          (click)="uiService.toggleTheme()"
+          [title]="uiService.isDarkMode ? 'ライトモードに切り替え' : 'ダークモードに切り替え'"
+        >
+          <lucide-icon [name]="uiService.isDarkMode ? SunIcon : MoonIcon" style="width: 17px; height: 17px;"></lucide-icon>
+        </button>
+      </div>
+    </header>
+
+    <!-- Settings Body -->
+    <div class="settings-container">
+      <!-- Category Navigation Tabs (今後の設定項目追加に備えた拡張可能なナビゲーション) -->
+      <div class="settings-tabs-bar animate-fade-in">
+        <button
+          type="button"
+          class="settings-tab-btn"
+          [class.active]="activeCategory === 'all'"
+          (click)="activeCategory = 'all'"
+        >
+          <lucide-icon [name]="SlidersIcon" class="tab-icon"></lucide-icon>
+          <span>すべての設定</span>
+        </button>
+        <button
+          type="button"
+          class="settings-tab-btn"
+          [class.active]="activeCategory === 'api-keys'"
+          (click)="activeCategory = 'api-keys'"
+        >
+          <lucide-icon [name]="KeyIcon" class="tab-icon"></lucide-icon>
+          <span>APIキー管理</span>
+          <span class="tab-pill">{{ activeKeyDisplayLabel }}</span>
+        </button>
+        <button
+          type="button"
+          class="settings-tab-btn"
+          [class.active]="activeCategory === 'ai-models'"
+          (click)="activeCategory = 'ai-models'"
+        >
+          <lucide-icon [name]="SparklesIcon" class="tab-icon"></lucide-icon>
+          <span>AIモデル設定</span>
+          <span class="tab-pill" [class.pill-warn]="savedModelIds.size === 0">
+            {{ savedModelIds.size > 0 ? savedModelIds.size + '件有効' : '未設定' }}
+          </span>
+        </button>
+      </div>
+
+      <div class="settings-sections animate-slide-up">
+
+        <!-- ==================================================================
+             Section 1: APIキー管理
+             ================================================================== -->
+        <section class="settings-card" *ngIf="activeCategory === 'all' || activeCategory === 'api-keys'">
+          <div class="card-header">
+            <div class="card-title-group">
+              <div class="card-icon-badge">
+                <lucide-icon [name]="KeyIcon"></lucide-icon>
+              </div>
+              <div>
+                <h3 class="card-title">APIキー管理</h3>
+                <p class="card-subtitle">Gemini APIキーの登録と有効キーのワンクリック切り替えを行います。</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="security-notice">
+            <lucide-icon [name]="ShieldIcon" class="notice-icon"></lucide-icon>
+            <p>
+              登録されたすべてのAPIキーはAES-256で暗号化され、<strong>HttpOnly Cookie</strong> としてブラウザに安全に保存されます。
+            </p>
+          </div>
+
+          <!-- 登録済みAPIキー一覧 -->
+          <div class="registered-keys-block">
+            <div class="block-header-row">
+              <span class="block-title">登録済み API キー一覧 ({{ keysStatus.keys.length }})</span>
+              <span class="status-badge-fallback" *ngIf="keysStatus.using_fallback">
+                システム標準キー使用中 ({{ keysStatus.fallback_masked_key }})
+              </span>
+            </div>
+
+            <div class="keys-list" *ngIf="keysStatus.keys && keysStatus.keys.length > 0">
+              <div
+                *ngFor="let item of keysStatus.keys"
+                class="key-item-card"
+                [class.active-key]="item.is_active"
+                (click)="setActiveKey(item)"
+              >
+                <div class="key-item-info">
+                  <div class="key-label-row">
+                    <span class="key-label-name">{{ item.label }}</span>
+                    <span class="active-badge" *ngIf="item.is_active">
+                      <lucide-icon [name]="CheckIcon" class="badge-check-icon"></lucide-icon>
+                      有効（使用中）
+                    </span>
+                  </div>
+                  <span class="key-masked-val">{{ item.masked_key }}</span>
+                </div>
+
+                <div class="key-item-actions">
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    [ngClass]="item.is_active ? 'btn-active-key' : 'btn-secondary'"
+                    (click)="setActiveKey(item); $event.stopPropagation()"
+                    [disabled]="item.is_active || isOperatingKeyId === item.id"
+                  >
+                    {{ item.is_active ? '使用中' : 'このキーに切り替え' }}
+                  </button>
+
+                  <button
+                    type="button"
+                    class="btn-delete-key"
+                    (click)="deleteKeyItem(item, $event)"
+                    [disabled]="isOperatingKeyId === item.id"
+                    title="このキーを削除"
+                  >
+                    <lucide-icon [name]="TrashIcon" class="icon-left"></lucide-icon>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div *ngIf="!keysStatus.keys || keysStatus.keys.length === 0" class="empty-inline-banner">
+              <p>個別の API キーが登録されていません。下のフォームから追加してください。</p>
+            </div>
+          </div>
+
+          <hr class="section-divider">
+
+          <!-- 新規APIキー登録フォーム -->
+          <div class="new-key-form">
+            <h4 class="sub-heading">新しい API キーの追加・登録</h4>
+
+            <div class="input-row">
+              <div class="field-group label-field">
+                <label class="form-label">ラベル名（識別名）</label>
+                <div class="input-wrapper">
+                  <lucide-icon [name]="TagIcon" class="input-icon"></lucide-icon>
+                  <input
+                    type="text"
+                    [(ngModel)]="keyLabelInput"
+                    class="text-input with-left-icon"
+                    placeholder="例: 開発用キー, 本番用キー"
+                    [disabled]="isSavingKey"
+                  >
+                </div>
+              </div>
+
+              <div class="field-group key-field">
+                <label class="form-label">Gemini API キー</label>
+                <div class="input-wrapper">
+                  <input
+                    [type]="showPassword ? 'text' : 'password'"
+                    [(ngModel)]="apiKeyInput"
+                    class="text-input key-mono-input"
+                    placeholder="AIzaSy..."
+                    [disabled]="isSavingKey"
+                  >
+                  <button
+                    type="button"
+                    class="toggle-eye-btn"
+                    (click)="togglePasswordVisibility()"
+                    title="表示 / 非表示切り替え"
+                  >
+                    <lucide-icon [name]="showPassword ? EyeOffIcon : EyeIcon"></lucide-icon>
+                  </button>
+                </div>
+              </div>
+
+              <div class="field-group action-field">
+                <label class="form-label">&nbsp;</label>
+                <button
+                  type="button"
+                  class="btn btn-primary add-key-btn"
+                  (click)="addKey()"
+                  [disabled]="isSavingKey || !apiKeyInput.trim()"
+                >
+                  <lucide-icon [name]="PlusIcon" class="icon-left" *ngIf="!isSavingKey"></lucide-icon>
+                  <span>{{ isSavingKey ? '追加中...' : 'キーを追加' }}</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="alert alert-error animate-fade-in" *ngIf="keyErrorMessage">
+              <lucide-icon [name]="AlertIcon" class="alert-icon"></lucide-icon>
+              <span>{{ keyErrorMessage }}</span>
+            </div>
+
+            <div class="alert alert-success animate-fade-in" *ngIf="keySuccessMessage">
+              <lucide-icon [name]="CheckCircleIcon" class="alert-icon"></lucide-icon>
+              <span>{{ keySuccessMessage }}</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             Section 2: AIモデル更新 & 使用するAIモデル設定
+             ================================================================== -->
+        <section class="settings-card" *ngIf="activeCategory === 'all' || activeCategory === 'ai-models'">
+          <div class="card-header model-header-row">
+            <div class="card-title-group">
+              <div class="card-icon-badge badge-indigo">
+                <lucide-icon [name]="SparklesIcon"></lucide-icon>
+              </div>
+              <div>
+                <h3 class="card-title">AIモデル更新 & 使用するAIモデル設定</h3>
+                <p class="card-subtitle">
+                  Gemini API から利用可能なモデル一覧をダウンロードし、動画アップロード画面・エディタ画面で選択肢として使用するモデルを指定します。
+                </p>
+              </div>
+            </div>
+
+            <!-- AIモデル一覧ダウンロード（更新）ボタン -->
+            <div class="sync-action-box">
+              <button
+                type="button"
+                class="btn btn-secondary sync-models-btn"
+                (click)="syncModelsFromGemini()"
+                [disabled]="isSyncingModels"
+              >
+                <lucide-icon
+                  [name]="RefreshIcon"
+                  class="icon-left"
+                  [class.spin-icon]="isSyncingModels"
+                ></lucide-icon>
+                <span>{{ isSyncingModels ? 'モデル一覧をダウンロード中...' : 'AIモデル一覧を更新（ダウンロード）' }}</span>
+              </button>
+              <span class="sync-meta-text" *ngIf="lastSyncedAt">
+                最終取得: {{ lastSyncedAt | date:'yyyy/MM/dd HH:mm' }} （全 {{ downloadedModels.length }} 件）
+              </span>
+            </div>
+          </div>
+
+          <!-- メッセージ表示 -->
+          <div class="alert alert-error animate-fade-in" *ngIf="modelErrorMessage">
+            <lucide-icon [name]="AlertIcon" class="alert-icon"></lucide-icon>
+            <span>{{ modelErrorMessage }}</span>
+          </div>
+
+          <div class="alert alert-success animate-fade-in" *ngIf="modelSuccessMessage">
+            <lucide-icon [name]="CheckCircleIcon" class="alert-icon"></lucide-icon>
+            <span>{{ modelSuccessMessage }}</span>
+          </div>
+
+          <!-- 読み込み中 -->
+          <div class="models-loading-box" *ngIf="isLoadingModels">
+            <div class="spinner-sm"></div>
+            <span>AIモデル設定を読み込んでいます...</span>
+          </div>
+
+          <!-- 初期状態（モデル一覧未ダウンロード時）のダウンロード促進パネル -->
+          <div class="models-empty-prompt" *ngIf="!isLoadingModels && downloadedModels.length === 0">
+            <div class="empty-prompt-icon">
+              <lucide-icon [name]="DownloadIcon"></lucide-icon>
+            </div>
+            <h4>AIモデル一覧がまだダウンロードされていません</h4>
+            <p>
+              初期状態ではAIモデルは登録されていません。APIキーを設定のうえ、下のボタンから利用可能なGemini AIモデルの一覧をダウンロードしてください。
+            </p>
+            <button
+              type="button"
+              class="btn btn-primary"
+              (click)="syncModelsFromGemini()"
+              [disabled]="isSyncingModels"
+            >
+              <lucide-icon [name]="RefreshIcon" class="icon-left" [class.spin-icon]="isSyncingModels"></lucide-icon>
+              <span>{{ isSyncingModels ? 'Gemini APIから取得中...' : '利用可能なGemini AIモデル一覧をダウンロード' }}</span>
+            </button>
+          </div>
+
+          <!-- ダウンロード済みモデル一覧 & 選択肢として使用するモデルの設定 -->
+          <div class="models-selection-area" *ngIf="!isLoadingModels && downloadedModels.length > 0">
+            <!-- 検索・一括選択ツールバー -->
+            <div class="models-toolbar">
+              <div class="model-search-box">
+                <lucide-icon [name]="SearchIcon" class="search-icon"></lucide-icon>
+                <input
+                  type="text"
+                  [(ngModel)]="modelSearchQuery"
+                  placeholder="モデル名、モデルID、説明文で絞り込み..."
+                  class="model-search-input"
+                >
+                <button
+                  type="button"
+                  *ngIf="modelSearchQuery"
+                  class="search-clear-btn"
+                  (click)="modelSearchQuery = ''"
+                  title="クリア"
+                >
+                  <lucide-icon [name]="ClearIcon"></lucide-icon>
+                </button>
+              </div>
+
+              <div class="models-toolbar-right">
+                <span class="selection-count-badge" [class.zero-selected]="selectedModelIds.size === 0">
+                  選択肢として使用するモデル: <strong>{{ selectedModelIds.size }}</strong> / {{ downloadedModels.length }} 件
+                </span>
+                <button type="button" class="btn btn-sm btn-secondary" (click)="selectAllModels()">
+                  表示中をすべて選択
+                </button>
+                <button type="button" class="btn btn-sm btn-secondary" (click)="deselectAllModels()">
+                  表示中をすべて解除
+                </button>
+              </div>
+            </div>
+
+            <!-- モデルが1件も選択されていない場合の注意案内 -->
+            <div class="unselected-warning-bar" *ngIf="selectedModelIds.size === 0">
+              <lucide-icon [name]="AlertIcon" class="warn-icon"></lucide-icon>
+              <span>
+                使用するAIモデルが選択されていません。動画アップロード画面やエディタ画面でAI機能を使用するには、1つ以上のモデルにチェックを入れて「使用するAIモデル設定を保存」をクリックしてください。
+              </span>
+            </div>
+
+            <!-- モデル選択リスト -->
+            <div class="models-checklist-grid">
+              <label
+                *ngFor="let model of filteredModels"
+                class="model-check-card"
+                [class.is-checked]="isModelSelected(model.id)"
+              >
+                <input
+                  type="checkbox"
+                  [checked]="isModelSelected(model.id)"
+                  (change)="toggleModelSelection(model.id)"
+                  class="model-checkbox"
+                >
+                <div class="model-check-content">
+                  <div class="model-check-header">
+                    <span class="model-display-name">{{ model.name }}</span>
+                    <code class="model-id-code">{{ model.id }}</code>
+                  </div>
+                  <p class="model-description" *ngIf="model.description">
+                    {{ model.description }}
+                  </p>
+                </div>
+              </label>
+            </div>
+
+            <div class="no-filter-match" *ngIf="filteredModels.length === 0">
+              検索条件「{{ modelSearchQuery }}」に一致するモデルが見つかりません。
+            </div>
+
+            <!-- 保存アクションフッター -->
+            <div class="models-save-footer">
+              <div class="unsaved-indicator" *ngIf="hasUnsavedModelChanges">
+                ● 未保存の変更があります（「使用するAIモデル設定を保存」で反映されます）
+              </div>
+              <div class="saved-indicator" *ngIf="!hasUnsavedModelChanges && savedModelIds.size > 0">
+                ✓ 現在 {{ savedModelIds.size }} 件のAIモデルが選択肢として有効化されています
+              </div>
+
+              <button
+                type="button"
+                class="btn btn-primary save-models-btn"
+                (click)="saveModelSelection()"
+                [disabled]="isSavingModels"
+              >
+                <lucide-icon [name]="SaveIcon" class="icon-left"></lucide-icon>
+                <span>{{ isSavingModels ? '保存中...' : '使用するAIモデル設定を保存' }}</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+</div>

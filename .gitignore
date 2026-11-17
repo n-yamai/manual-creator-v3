@@ -1,0 +1,53 @@
+# Environment variables and secrets
+.env
+.env.*
+*.env
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Project generated media / sample files / backups
+sample/
+backend/media/
+backend/media/*
+!backend/media/.gitkeep
+backend/backups/*
+!backend/backups/.gitkeep
+
+# Python / Backend
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Node.js / Angular / Frontend
+node_modules/
+frontend/node_modules/
+frontend/.angular/
+frontend/dist/
+.npm
+*.log
+
+# IDEs and Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Chat & Plan Exports
+chat_history.md
+implementation_plan*.md
+walkthrough*.md
+

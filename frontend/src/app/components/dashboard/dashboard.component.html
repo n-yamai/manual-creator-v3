@@ -1,0 +1,505 @@
+<div class="app-layout">
+  <!-- Sidebar Navigation -->
+  <aside class="sidebar" [class.collapsed]="uiService.isSidebarCollapsed">
+    <div class="sidebar-brand-row">
+      <a class="brand" routerLink="/">
+        <div class="brand-icon">
+          <lucide-icon [name]="SparklesIcon"></lucide-icon>
+        </div>
+        <div class="brand-text-col" *ngIf="!uiService.isSidebarCollapsed">
+          <div class="brand-title-row">
+            <h1 class="brand-title">ManualAI</h1>
+            <span class="v3-pill">v3 Argon</span>
+          </div>
+          <span class="brand-sub">AI手順書作成ツール</span>
+        </div>
+      </a>
+      <button
+        class="sidebar-collapse-btn"
+        (click)="uiService.toggleSidebar()"
+        [title]="uiService.isSidebarCollapsed ? 'サイドバーを展開' : 'サイドバーを折りたたむ'"
+      >
+        <lucide-icon [name]="uiService.isSidebarCollapsed ? ChevronRightIcon : ChevronLeftIcon" style="width: 15px; height: 15px;"></lucide-icon>
+      </button>
+    </div>
+
+    <nav class="nav-menu">
+      <a class="nav-item active" routerLink="/" title="ダッシュボード">
+        <lucide-icon [name]="DashboardIcon" class="nav-icon"></lucide-icon>
+        <span *ngIf="!uiService.isSidebarCollapsed">ダッシュボード</span>
+      </a>
+      <a class="nav-item" routerLink="/create" title="新規手順書を作成">
+        <lucide-icon [name]="PlusIcon" class="nav-icon"></lucide-icon>
+        <span *ngIf="!uiService.isSidebarCollapsed">新規作成</span>
+      </a>
+      <a class="nav-item" (click)="isBackupModalOpen = true" title="バックアップ・復元管理">
+        <lucide-icon [name]="DatabaseIcon" class="nav-icon"></lucide-icon>
+        <span *ngIf="!uiService.isSidebarCollapsed">バックアップ・復元</span>
+      </a>
+      <a class="nav-item" routerLink="/settings" title="システム設定（APIキー・AIモデル管理）">
+        <lucide-icon [name]="SettingsIcon" class="nav-icon"></lucide-icon>
+        <span *ngIf="!uiService.isSidebarCollapsed">設定</span>
+      </a>
+
+      <ng-container *ngIf="!uiService.isSidebarCollapsed">
+        <!-- お気に入り（ピン留め）セクション -->
+        <ng-container *ngIf="favoriteManuals.length > 0">
+          <hr class="sidebar-divider">
+          <div class="recent-manuals-section">
+            <span class="sidebar-section-title">
+              <lucide-icon [name]="StarIcon" style="width: 12px; height: 12px; color: #f59e0b;"></lucide-icon>
+              ピン留め ({{ favoriteManuals.length }})
+            </span>
+            <div class="recent-list">
+              <a
+                *ngFor="let fav of favoriteManuals.slice(0, 5)"
+                [routerLink]="['/edit', fav.id]"
+                class="recent-item"
+                [title]="fav.title"
+              >
+                <lucide-icon [name]="StarIcon" class="recent-icon" style="color: #f59e0b;"></lucide-icon>
+                <span class="recent-title">{{ fav.title }}</span>
+              </a>
+            </div>
+          </div>
+        </ng-container>
+
+        <!-- 最近の手順書セクション -->
+        <hr class="sidebar-divider">
+        <div class="recent-manuals-section">
+          <span class="sidebar-section-title">最近の手順書 (直近5件)</span>
+          <div class="recent-list">
+            <a
+              *ngFor="let rm of recentManuals"
+              [routerLink]="['/edit', rm.id]"
+              class="recent-item"
+              [title]="rm.title"
+            >
+              <lucide-icon [name]="FileTextIcon" class="recent-icon"></lucide-icon>
+              <span class="recent-title">{{ rm.title }}</span>
+            </a>
+            <span *ngIf="recentManuals.length === 0" class="no-recent">手順書がありません</span>
+          </div>
+        </div>
+      </ng-container>
+    </nav>
+
+    <div class="sidebar-footer" *ngIf="!uiService.isSidebarCollapsed">
+      <div class="engine-badge-box" routerLink="/settings" style="cursor: pointer;" title="設定画面でAIモデルを設定">
+        <div class="engine-badge-header">
+          <span class="engine-label">{{ enabledModels.length > 0 ? 'AI ENGINE READY' : 'AI MODEL NOT SET' }}</span>
+          <span class="engine-dot" [style.background-color]="enabledModels.length > 0 ? '#10b981' : '#f59e0b'"></span>
+        </div>
+        <span class="engine-model-name">{{ aiEngineSummary }}</span>
+        <span class="engine-sub">Multimodal Video Analyzer</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Canvas -->
+  <main class="main-canvas">
+    <!-- Top Bar -->
+    <header class="top-header">
+      <div class="search-box">
+        <lucide-icon [name]="SearchIcon" class="search-icon"></lucide-icon>
+        <input
+          type="text"
+          placeholder="タイトル、本文、#タグ、カテゴリで検索..."
+          [(ngModel)]="searchQuery"
+          (input)="applyFilters()"
+        >
+        <button
+          *ngIf="searchQuery"
+          class="search-clear-btn"
+          (click)="clearSearch()"
+          title="検索条件をクリア"
+        >
+          <lucide-icon [name]="ClearIcon"></lucide-icon>
+        </button>
+      </div>
+
+      <div class="header-right-actions">
+        <button
+          class="btn btn-secondary icon-only-btn"
+          (click)="uiService.toggleTheme()"
+          [title]="uiService.isDarkMode ? 'ライトモードに切り替え' : 'ダークモードに切り替え'"
+        >
+          <lucide-icon [name]="uiService.isDarkMode ? SunIcon : MoonIcon" style="width: 17px; height: 17px;"></lucide-icon>
+        </button>
+
+        <button class="btn btn-secondary header-action-btn" (click)="isBackupModalOpen = true">
+          <lucide-icon [name]="DatabaseIcon" class="icon-left"></lucide-icon>
+          <span class="hide-sm">バックアップ</span>
+        </button>
+
+        <button class="btn btn-secondary header-action-btn" routerLink="/settings" title="システム設定（APIキー・AIモデル設定）">
+          <lucide-icon [name]="SettingsIcon" class="icon-left"></lucide-icon>
+          <span>設定 (APIキー: <strong>{{ activeKeyLabel ? activeKeyLabel : '未設定' }}</strong>)</span>
+        </button>
+
+        <button class="btn btn-primary header-action-btn" routerLink="/create">
+          <lucide-icon [name]="PlusIcon" class="icon-left"></lucide-icon>
+          <span>新規作成</span>
+        </button>
+      </div>
+    </header>
+
+    <app-backup-modal
+      [isOpen]="isBackupModalOpen"
+      (close)="isBackupModalOpen = false"
+      (restored)="onBackupRestored()"
+    ></app-backup-modal>
+
+    <!-- Dashboard Content -->
+    <div class="content-body">
+      <!-- Welcome Header -->
+      <section class="welcome-section animate-fade-in">
+        <div class="welcome-text">
+          <div class="welcome-eyebrow">
+            <span class="eyebrow-badge">ManualAI v3 Argon Edition</span>
+            <span class="eyebrow-text">AI動画解析 & ドキュメントオーサリング基盤</span>
+          </div>
+          <h2>ナレッジ・手順書ワークスペース</h2>
+          <p>動画からの自動ステップ抽出、プロ仕様の注釈キャンバス、バージョン履歴管理を一つの画面で。</p>
+        </div>
+      </section>
+
+      <!-- Bento Highlights Grid -->
+      <div class="bento-grid animate-fade-in">
+        <div class="bento-card bento-primary">
+          <div class="bento-content">
+            <span class="bento-label">総マニュアル数</span>
+            <div class="bento-value">{{ manuals.length }} <span class="unit">件</span></div>
+            <div class="bento-status-pills">
+              <span class="mini-pill">公開: {{ stats?.published_count ?? manuals.length }}</span>
+              <span class="mini-pill" *ngIf="stats?.draft_count">下書き: {{ stats?.draft_count }}</span>
+              <span class="mini-pill" *ngIf="stats?.review_count">レビュー: {{ stats?.review_count }}</span>
+            </div>
+          </div>
+          <lucide-icon [name]="BookOpenIcon" class="bento-bg-icon"></lucide-icon>
+        </div>
+
+        <div class="bento-card">
+          <div class="bento-content">
+            <span class="bento-label">メディア & ピン留め資産</span>
+            <div class="bento-metrics-row">
+              <div class="metric-col">
+                <span class="metric-num">{{ stats?.total_images ?? 0 }}</span>
+                <span class="metric-sub">登録画像</span>
+              </div>
+              <div class="metric-divider"></div>
+              <div class="metric-col">
+                <span class="metric-num">{{ stats?.with_video_count ?? 0 }}</span>
+                <span class="metric-sub">紐付け動画</span>
+              </div>
+              <div class="metric-divider"></div>
+              <div class="metric-col">
+                <span class="metric-num text-amber">{{ favoriteManuals.length }}</span>
+                <span class="metric-sub">お気に入り</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bento-card" routerLink="/settings" style="cursor: pointer;" title="クリックしてAIモデル設定を開く">
+          <div class="bento-content">
+            <span class="bento-label">マルチモーダルAIエンジン</span>
+            <div class="bento-subtitle">{{ aiEngineSummary }}</div>
+            <div class="bento-badges-row">
+              <span class="badge badge-success" *ngIf="enabledModels.length > 0">使用可能: {{ enabledModels.length }}件</span>
+              <span class="badge badge-argon" *ngIf="enabledModels.length === 0">設定画面からモデルを取得</span>
+              <span class="badge badge-argon">ListModels連動</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bento-card">
+          <div class="bento-content">
+            <span class="bento-label">エクスポート & データ保護</span>
+            <div class="bento-subtags">
+              <span class="tag">PDF (A4)</span>
+              <span class="tag">HTML</span>
+              <span class="tag">Markdown</span>
+              <span class="tag tag-backup" (click)="isBackupModalOpen = true">一括バックアップ</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Filter & View Controls Toolbar -->
+      <div class="filter-toolbar animate-fade-in">
+        <!-- Category Tabs -->
+        <div class="category-tabs">
+          <button
+            class="cat-tab"
+            [class.active]="selectedCategory === 'ALL'"
+            (click)="selectCategoryFilter('ALL')"
+          >
+            すべて ({{ manuals.length }})
+          </button>
+          <button
+            class="cat-tab cat-tab-fav"
+            [class.active]="selectedCategory === 'FAVORITES'"
+            (click)="selectCategoryFilter('FAVORITES')"
+          >
+            <lucide-icon [name]="StarIcon" class="tab-star-icon"></lucide-icon>
+            お気に入り ({{ favoriteManuals.length }})
+          </button>
+          <button
+            *ngFor="let cat of availableCategories"
+            class="cat-tab"
+            [class.active]="selectedCategory === cat"
+            (click)="selectCategoryFilter(cat)"
+          >
+            {{ cat }}
+          </button>
+        </div>
+
+        <!-- Right Controls: Status, Sort, View Mode -->
+        <div class="toolbar-controls">
+          <select [(ngModel)]="selectedStatus" (change)="applyFilters()" class="filter-select" title="ステータスで絞り込み">
+            <option value="ALL">すべての状態</option>
+            <option value="published">🟢 公開中</option>
+            <option value="review">🟡 レビュー中</option>
+            <option value="draft">⚪ 下書き</option>
+          </select>
+
+          <select [(ngModel)]="sortBy" (change)="applyFilters()" class="filter-select" title="並び替え">
+            <option value="updated_desc">更新日が新しい順</option>
+            <option value="created_desc">作成日が新しい順</option>
+            <option value="title_asc">タイトル順</option>
+            <option value="steps_desc">ステップ数順</option>
+          </select>
+
+          <div class="view-mode-Segment">
+            <button
+              class="view-btn"
+              [class.active]="viewMode === 'grid'"
+              (click)="viewMode = 'grid'"
+              title="カードグリッド表示"
+            >
+              <lucide-icon [name]="GridIcon"></lucide-icon>
+            </button>
+            <button
+              class="view-btn"
+              [class.active]="viewMode === 'list'"
+              (click)="viewMode = 'list'"
+              title="コンパクトリスト表示"
+            >
+              <lucide-icon [name]="ListIcon"></lucide-icon>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- State Containers -->
+      <div *ngIf="loading" class="state-container animate-fade-in">
+        <div class="spinner"></div>
+        <p>手順書データを読み込んでいます...</p>
+      </div>
+
+      <div *ngIf="error" class="state-container error animate-fade-in">
+        <p>{{ error }}</p>
+        <button class="btn btn-secondary" (click)="loadManuals()">再試行</button>
+      </div>
+
+      <div *ngIf="!loading && !error && filteredManuals.length === 0" class="state-container empty-state animate-fade-in">
+        <lucide-icon [name]="FileTextIcon" class="empty-icon"></lucide-icon>
+        <h3 *ngIf="manuals.length === 0">手順書がまだ登録されていません</h3>
+        <h3 *ngIf="manuals.length > 0">条件に一致する手順書が見つかりません</h3>
+        <p *ngIf="manuals.length === 0">操作動画をアップロードして、AIにステップバイステップの手順書を作成させてみましょう！</p>
+        <p *ngIf="manuals.length > 0">検索キーワードやカテゴリフィルタを変更してお試しください。</p>
+        <div style="display: flex; gap: 10px;">
+          <button *ngIf="manuals.length > 0" class="btn btn-secondary" (click)="selectedCategory = 'ALL'; selectedStatus = 'ALL'; clearSearch()">
+            フィルタをリセット
+          </button>
+          <button class="btn btn-primary" routerLink="/create">
+            <lucide-icon [name]="PlusIcon" class="icon-left"></lucide-icon>
+            新規手順書を作成する
+          </button>
+        </div>
+      </div>
+
+      <!-- 1. Manual Cards Grid View -->
+      <div *ngIf="!loading && !error && filteredManuals.length > 0 && viewMode === 'grid'" class="manuals-grid">
+        <div
+          *ngFor="let manual of filteredManuals; let i = index"
+          class="manual-card animate-slide-up"
+          [class.is-pinned]="manual.is_favorite"
+          [style.animation-delay]="(i * 0.03) + 's'"
+          (click)="navigateToEditor(manual.id)"
+        >
+          <!-- Card Visual Cover / Thumbnail -->
+          <div class="card-cover">
+            <img
+              *ngIf="getThumbnailUrl(manual) as thumbUrl"
+              [src]="thumbUrl"
+              [alt]="manual.title"
+              class="cover-thumb-img"
+            >
+            <div *ngIf="!getThumbnailUrl(manual)" class="cover-placeholder">
+              <lucide-icon [name]="manual.video_path ? VideoIcon : FileTextIcon" class="placeholder-icon"></lucide-icon>
+            </div>
+
+            <div class="cover-top-badges">
+              <span class="category-pill">{{ manual.category || '業務手順' }}</span>
+              <span
+                class="status-pill"
+                [ngClass]="'status-' + (manual.status || 'published')"
+              >
+                {{ getStatusLabel(manual.status) }}
+              </span>
+            </div>
+
+            <button
+              class="fav-star-btn"
+              [class.active]="manual.is_favorite"
+              (click)="toggleFavorite(manual, $event)"
+              [title]="manual.is_favorite ? 'お気に入り解除' : 'お気に入りにピン留め'"
+            >
+              <lucide-icon [name]="StarIcon"></lucide-icon>
+            </button>
+
+            <div class="cover-bottom-metrics">
+              <span class="cover-metric">
+                <lucide-icon [name]="LayersIcon" class="mini-icon"></lucide-icon>
+                {{ manual.step_count || 1 }} ステップ
+              </span>
+              <span class="cover-metric" *ngIf="manual.image_count">
+                <lucide-icon [name]="ImageIcon" class="mini-icon"></lucide-icon>
+                {{ manual.image_count }} 枚
+              </span>
+              <span class="cover-metric">
+                <lucide-icon [name]="ClockIcon" class="mini-icon"></lucide-icon>
+                約{{ manual.reading_time_minutes || 1 }}分
+              </span>
+            </div>
+          </div>
+
+          <!-- Card Body -->
+          <div class="card-body">
+            <h3 class="card-title">{{ manual.title }}</h3>
+
+            <p class="card-snippet">
+              {{ getCleanSnippet(manual.content) }}
+            </p>
+
+            <!-- Tags Row -->
+            <div class="card-tags-row" *ngIf="getTagsList(manual.tags).length > 0">
+              <span
+                *ngFor="let tag of getTagsList(manual.tags)"
+                class="tag-chip"
+                (click)="filterByTag(tag, $event)"
+                title="このタグで絞り込む"
+              >
+                #{{ tag }}
+              </span>
+            </div>
+
+            <!-- Card Footer -->
+            <div class="card-footer">
+              <div class="footer-meta">
+                <span class="video-badge" *ngIf="manual.video_path" title="動画ファイル紐付け済み">
+                  <lucide-icon [name]="VideoIcon" class="badge-icon"></lucide-icon>
+                  動画あり
+                </span>
+                <span class="date-tag">
+                  {{ (manual.updated_at || manual.created_at) | date:'yyyy/MM/dd HH:mm' }}
+                </span>
+              </div>
+
+              <div class="card-actions">
+                <button
+                  class="action-btn edit-btn"
+                  title="編集画面を開く"
+                  (click)="navigateToEditor(manual.id); $event.stopPropagation()"
+                >
+                  <lucide-icon [name]="EditIcon"></lucide-icon>
+                </button>
+                <button
+                  class="action-btn duplicate-btn"
+                  title="この手順書を複製"
+                  [disabled]="duplicatingId === manual.id"
+                  (click)="duplicateManual(manual, $event)"
+                >
+                  <lucide-icon [name]="CopyIcon"></lucide-icon>
+                </button>
+                <button
+                  class="action-btn download-btn"
+                  title="PDFをダウンロード"
+                  (click)="downloadPdf(manual.id, $event)"
+                >
+                  <lucide-icon [name]="DownloadIcon"></lucide-icon>
+                </button>
+                <button
+                  class="action-btn delete-btn"
+                  title="削除"
+                  (click)="deleteManual(manual.id, $event)"
+                >
+                  <lucide-icon [name]="TrashIcon"></lucide-icon>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Compact List View -->
+      <div *ngIf="!loading && !error && filteredManuals.length > 0 && viewMode === 'list'" class="manuals-list-container animate-fade-in">
+        <div
+          *ngFor="let manual of filteredManuals"
+          class="list-row-card"
+          [class.is-pinned]="manual.is_favorite"
+          (click)="navigateToEditor(manual.id)"
+        >
+          <button
+            class="list-fav-btn"
+            [class.active]="manual.is_favorite"
+            (click)="toggleFavorite(manual, $event)"
+            title="お気に入り切替"
+          >
+            <lucide-icon [name]="StarIcon"></lucide-icon>
+          </button>
+
+          <div class="list-thumb">
+            <img *ngIf="getThumbnailUrl(manual) as thumbUrl" [src]="thumbUrl" [alt]="manual.title">
+            <lucide-icon *ngIf="!getThumbnailUrl(manual)" [name]="manual.video_path ? VideoIcon : FileTextIcon"></lucide-icon>
+          </div>
+
+          <div class="list-main-info">
+            <div class="list-title-row">
+              <span class="category-pill">{{ manual.category || '業務手順' }}</span>
+              <span class="status-pill" [ngClass]="'status-' + (manual.status || 'published')">
+                {{ getStatusLabel(manual.status) }}
+              </span>
+              <h4 class="list-title">{{ manual.title }}</h4>
+            </div>
+            <p class="list-snippet">{{ getCleanSnippet(manual.content) }}</p>
+          </div>
+
+          <div class="list-metrics">
+            <span class="list-metric-pill">{{ manual.step_count || 1 }} ステップ</span>
+            <span class="list-metric-pill">画像 {{ manual.image_count || 0 }}枚</span>
+            <span class="list-date">{{ (manual.updated_at || manual.created_at) | date:'yyyy/MM/dd HH:mm' }}</span>
+          </div>
+
+          <div class="card-actions">
+            <button class="action-btn edit-btn" title="編集" (click)="navigateToEditor(manual.id); $event.stopPropagation()">
+              <lucide-icon [name]="EditIcon"></lucide-icon>
+            </button>
+            <button class="action-btn duplicate-btn" title="複製" (click)="duplicateManual(manual, $event)">
+              <lucide-icon [name]="CopyIcon"></lucide-icon>
+            </button>
+            <button class="action-btn download-btn" title="PDF出力" (click)="downloadPdf(manual.id, $event)">
+              <lucide-icon [name]="DownloadIcon"></lucide-icon>
+            </button>
+            <button class="action-btn delete-btn" title="削除" (click)="deleteManual(manual.id, $event)">
+              <lucide-icon [name]="TrashIcon"></lucide-icon>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
