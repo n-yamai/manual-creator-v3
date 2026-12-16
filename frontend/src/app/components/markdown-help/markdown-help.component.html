@@ -1,0 +1,235 @@
+<div class="app-layout">
+  <!-- Sidebar Navigation -->
+  <aside class="sidebar" [class.collapsed]="uiService.isSidebarCollapsed">
+    <div class="sidebar-brand-row">
+      <a class="brand" routerLink="/">
+        <div class="brand-icon">
+          <lucide-icon [name]="SparklesIcon"></lucide-icon>
+        </div>
+        <div class="brand-text-col" *ngIf="!uiService.isSidebarCollapsed">
+          <div class="brand-title-row">
+            <h1 class="brand-title">ManualAI</h1>
+            <span class="v3-pill">v3 Argon</span>
+          </div>
+          <span class="brand-sub">AI手順書作成ツール</span>
+        </div>
+      </a>
+      <button
+        class="sidebar-collapse-btn"
+        (click)="uiService.toggleSidebar()"
+        [title]="uiService.isSidebarCollapsed ? 'サイドバーを展開' : 'サイドバーを折りたたむ'"
+      >
+        <lucide-icon [name]="uiService.isSidebarCollapsed ? ChevronRightIcon : ChevronLeftIcon" style="width: 15px; height: 15px;"></lucide-icon>
+      </button>
+    </div>
+
+    <nav class="nav-menu">
+      <a class="nav-item" routerLink="/" title="ダッシュボード">
+        <lucide-icon [name]="DashboardIcon" class="nav-icon"></lucide-icon>
+        <span *ngIf="!uiService.isSidebarCollapsed">ダッシュボード</span>
+      </a>
+      <a class="nav-item" routerLink="/create" title="新規手順書を作成">
+        <lucide-icon [name]="PlusIcon" class="nav-icon"></lucide-icon>
+        <span *ngIf="!uiService.isSidebarCollapsed">新規作成</span>
+      </a>
+      <a class="nav-item" routerLink="/settings" title="設定">
+        <lucide-icon [name]="SettingsIcon" class="nav-icon"></lucide-icon>
+        <span *ngIf="!uiService.isSidebarCollapsed">設定</span>
+      </a>
+      <a class="nav-item active" routerLink="/help" title="Markdown記法・制限事項ヘルプ">
+        <lucide-icon [name]="HelpCircleIcon" class="nav-icon"></lucide-icon>
+        <span *ngIf="!uiService.isSidebarCollapsed">Markdownヘルプ</span>
+      </a>
+
+      <ng-container *ngIf="!uiService.isSidebarCollapsed">
+        <hr class="sidebar-divider">
+        <div class="recent-manuals-section">
+          <span class="sidebar-section-title">最近の手順書 (直近5件)</span>
+          <div class="recent-list">
+            <a
+              *ngFor="let rm of recentManuals"
+              [routerLink]="['/edit', rm.id]"
+              class="recent-item"
+              [title]="rm.title"
+            >
+              <lucide-icon [name]="FileTextIcon" class="recent-icon"></lucide-icon>
+              <span class="recent-title">{{ rm.title }}</span>
+            </a>
+            <span *ngIf="!recentManuals || recentManuals.length === 0" class="no-recent">手順書がありません</span>
+          </div>
+        </div>
+      </ng-container>
+    </nav>
+  </aside>
+
+  <!-- Main Canvas -->
+  <main class="main-canvas">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="header-left">
+        <button class="back-btn" routerLink="/" title="ダッシュボードへ戻る">
+          <lucide-icon [name]="ArrowLeftIcon"></lucide-icon>
+        </button>
+        <div>
+          <h2 class="header-title">Markdown 記法リファレンス & 制限事項</h2>
+          <span class="header-subtitle">本アプリのエディタプレビューおよび PDF / HTML 書き出しで確実に再現される記法と制限事項をまとめています</span>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <button
+          class="btn btn-secondary icon-only-btn"
+          (click)="uiService.toggleTheme()"
+          [title]="uiService.isDarkMode ? 'ライトモードに切り替え' : 'ダークモードに切り替え'"
+        >
+          <lucide-icon [name]="uiService.isDarkMode ? SunIcon : MoonIcon" style="width: 17px; height: 17px;"></lucide-icon>
+        </button>
+      </div>
+    </header>
+
+    <div class="help-container">
+      <!-- ガイド概要バナー -->
+      <div class="intro-banner animate-fade-in">
+        <lucide-icon [name]="BookOpenIcon" class="intro-icon"></lucide-icon>
+        <div class="intro-text">
+          <strong>ライブ再現プレビュー付きリファレンス:</strong>
+          このページ右側のプレビュー表示は、エディタ画面と完全に同一のレンダリング処理で描画されています。各サンプルの「コピー」ボタンからそのまま手順書へ貼り付けて利用できます。
+        </div>
+      </div>
+
+      <!-- タブ切替 -->
+      <div class="help-tabs-bar">
+        <button
+          type="button"
+          class="help-tab-btn"
+          [class.active]="activeTab === 'all'"
+          (click)="activeTab = 'all'"
+        >
+          <lucide-icon [name]="BookOpenIcon" class="tab-icon"></lucide-icon>
+          <span>すべて表示</span>
+        </button>
+        <button
+          type="button"
+          class="help-tab-btn"
+          [class.active]="activeTab === 'syntax'"
+          (click)="activeTab = 'syntax'"
+        >
+          <lucide-icon [name]="CodeIcon" class="tab-icon"></lucide-icon>
+          <span>使用可能なMarkdown記法</span>
+          <span class="tab-pill">{{ syntaxExamples.length }}件</span>
+        </button>
+        <button
+          type="button"
+          class="help-tab-btn"
+          [class.active]="activeTab === 'limitations'"
+          (click)="activeTab = 'limitations'"
+        >
+          <lucide-icon [name]="AlertTriangleIcon" class="tab-icon"></lucide-icon>
+          <span>制限事項・できないこと</span>
+          <span class="tab-pill pill-warn">{{ limitations.length }}件</span>
+        </button>
+      </div>
+
+      <!-- ================================================================
+           Section 1: 使用可能なMarkdown記法
+           ================================================================ -->
+      <section class="help-section animate-slide-up" *ngIf="activeTab === 'all' || activeTab === 'syntax'">
+        <div class="section-heading">
+          <div class="section-icon-badge">
+            <lucide-icon [name]="CheckCircleIcon"></lucide-icon>
+          </div>
+          <div>
+            <h3>使用可能な Markdown 記法</h3>
+            <p>エディタおよび PDF / HTML 出力で動作が確認されている記法一覧です。</p>
+          </div>
+        </div>
+
+        <div class="examples-list">
+          <article class="example-card" *ngFor="let item of syntaxExamples">
+            <div class="example-header">
+              <div class="example-title-row">
+                <span class="category-chip">{{ item.category }}</span>
+                <h4>{{ item.title }}</h4>
+              </div>
+              <div class="support-badges">
+                <span class="support-badge" [class.full]="item.previewSupport === 'full'" [class.partial]="item.previewSupport === 'partial'">
+                  プレビュー: {{ item.previewSupport === 'full' ? '○ 完全対応' : '△ 一部制限' }}
+                </span>
+                <span class="support-badge" [class.full]="item.pdfSupport === 'full'" [class.partial]="item.pdfSupport === 'partial'">
+                  PDF/HTML: {{ item.pdfSupport === 'full' ? '○ 完全対応' : '△ 一部注意' }}
+                </span>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-secondary copy-btn"
+                  (click)="copySnippet(item)"
+                  title="記述例をクリップボードにコピー"
+                >
+                  <lucide-icon [name]="copiedExampleId === item.id ? CheckIcon : CopyIcon" class="icon-left"></lucide-icon>
+                  <span>{{ copiedExampleId === item.id ? 'コピー済' : 'コピー' }}</span>
+                </button>
+              </div>
+            </div>
+
+            <p class="example-desc">{{ item.description }}</p>
+            <p class="example-note" *ngIf="item.note">{{ item.note }}</p>
+
+            <div class="example-split">
+              <!-- 左: Markdown記述例 -->
+              <div class="code-pane">
+                <div class="pane-label">Markdown 記述例</div>
+                <pre class="markdown-source"><code>{{ item.markdown }}</code></pre>
+              </div>
+
+              <!-- 右: エディタと同一ロジックによる実際のプレビュー -->
+              <div class="preview-pane">
+                <div class="pane-label">実際のプレビュー表示</div>
+                <div class="live-preview-box markdown-rendered-content markdown-body">
+                  <markdown [data]="item.renderedMarkdown"></markdown>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           Section 2: 制限事項・できないこと
+           ================================================================ -->
+      <section class="help-section animate-slide-up" *ngIf="activeTab === 'all' || activeTab === 'limitations'">
+        <div class="section-heading">
+          <div class="section-icon-badge badge-warn">
+            <lucide-icon [name]="ShieldAlertIcon"></lucide-icon>
+          </div>
+          <div>
+            <h3>制限事項・できないこと（既知の仕様）</h3>
+            <p>コードブロック内の記号エスケープや未対応の拡張記法、プレビューと PDF 出力の差異など、あらかじめ把握しておくと安心な仕様です。</p>
+          </div>
+        </div>
+
+        <div class="limitations-grid">
+          <article
+            class="limitation-card"
+            *ngFor="let lim of limitations"
+            [attr.data-severity]="lim.severity"
+          >
+            <div class="limitation-header">
+              <span class="severity-pill" [attr.data-severity]="lim.severity">
+                {{ lim.severity === 'caution' ? '非対応 / 制限' : (lim.severity === 'warning' ? '要注意' : '仕様補足') }}
+              </span>
+              <h4>{{ lim.title }}</h4>
+            </div>
+            <p class="limitation-summary">{{ lim.summary }}</p>
+            <p class="limitation-detail">{{ lim.detail }}</p>
+
+            <div class="limitation-workaround" *ngIf="lim.workaround">
+              <strong>💡 回避策・推奨の書き方:</strong>
+              <span>{{ lim.workaround }}</span>
+            </div>
+
+            <pre class="limitation-example" *ngIf="lim.example"><code>{{ lim.example }}</code></pre>
+          </article>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
