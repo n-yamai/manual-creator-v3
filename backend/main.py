@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from sqlalchemy.orm import Session
 
 from config import settings
-from database import engine, Base, get_db, run_migrations
+from database import engine, Base, get_db, run_migrations, init_db_with_retry
 from models import Manual, ManualImage, ManualRevision, AiModel
 from schemas import (
     ManualResponse, ManualDetailResponse, ManualUpdate,
@@ -27,15 +27,14 @@ from schemas import (
 )
 
 from services.video_service import VideoService
-from services.gemini_service import GeminiService
+from services.gemini_service import GeminiService, classify_gemini_model_metadata
 from services.pdf_service import PDFService
 from services.key_service import KeyService
 from services.backup_service import BackupService
 
 
-# データベーステーブル作成および既存DB向けマイグレーションの実行
-Base.metadata.create_all(bind=engine)
-run_migrations()
+# データベーステーブル作成および既存DB向けマイグレーションの実行（DB起動待ちリトライ付き）
+init_db_with_retry()
 
 app = FastAPI(title="ManualAI v3 Argon Edition API")
 
@@ -46,6 +45,7 @@ if cors_origins:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins,
+        allow_origin_regex=r"https?://.*",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -369,14 +369,46 @@ def get_api_key_status(request: Request):
     return ApiKeyStatusResponse(is_set=False, masked_key=None, using_fallback=False)
 
 
+def _serialize_ai_models(models: List[AiModel]) -> List[AiModelResponse]:
+    """
+    DBに保存されたAIモデル一覧に、本アプリへの適性（おすすめ表記）と消費クレジット目安を付与し、
+    おすすめモデルが上位・用途外モデルが下位に表示されるよう整列して返却する。
+    """
+    enriched = []
+    for m in models:
+        meta = classify_gemini_model_metadata(m.id, m.name or "", m.description or "")
+        enriched.append((
+            meta["display_priority"],
+            m.sort_order or 0,
+            m.id,
+            AiModelResponse(
+                id=m.id,
+                name=m.name,
+                description=m.description,
+                is_enabled=m.is_enabled,
+                sort_order=m.sort_order,
+                updated_at=m.updated_at,
+                is_recommended=meta["is_recommended"],
+                suitability=meta["suitability"],
+                recommendation_badge=meta["recommendation_badge"],
+                suitability_note=meta["suitability_note"],
+                credit_cost_level=meta["credit_cost_level"],
+                credit_cost_label=meta["credit_cost_label"],
+            )
+        ))
+    enriched.sort(key=lambda item: (item[0], item[1], item[2]))
+    return [item[3] for item in enriched]
+
+
 @app.get("/api/models", response_model=List[AiModelResponse])
 def get_enabled_models(db: Session = Depends(get_db)):
     """
     動画アップロード画面・エディタ画面の選択肢として使用するよう設定されたAIモデル一覧を返却する。
     """
-    return db.query(AiModel).filter(
+    models = db.query(AiModel).filter(
         AiModel.is_enabled == True
     ).order_by(AiModel.sort_order.asc(), AiModel.id.asc()).all()
+    return _serialize_ai_models(models)
 
 
 @app.get("/api/settings/models", response_model=List[AiModelResponse])
@@ -384,7 +416,8 @@ def get_all_downloaded_models(db: Session = Depends(get_db)):
     """
     設定画面用：ダウンロード済みの全Gemini AIモデル一覧（使用可否フラグ含む）を返却する。
     """
-    return db.query(AiModel).order_by(AiModel.sort_order.asc(), AiModel.id.asc()).all()
+    models = db.query(AiModel).order_by(AiModel.sort_order.asc(), AiModel.id.asc()).all()
+    return _serialize_ai_models(models)
 
 
 @app.post("/api/settings/models/sync", response_model=List[AiModelResponse])
@@ -431,7 +464,8 @@ def sync_gemini_models(request: Request, db: Session = Depends(get_db)):
             db.delete(old_model)
 
     db.commit()
-    return db.query(AiModel).order_by(AiModel.sort_order.asc(), AiModel.id.asc()).all()
+    models = db.query(AiModel).order_by(AiModel.sort_order.asc(), AiModel.id.asc()).all()
+    return _serialize_ai_models(models)
 
 
 @app.put("/api/settings/models", response_model=List[AiModelResponse])
@@ -451,7 +485,8 @@ def update_enabled_models(req: AiModelSelectionUpdateRequest, db: Session = Depe
             m.updated_at = now
 
     db.commit()
-    return db.query(AiModel).order_by(AiModel.sort_order.asc(), AiModel.id.asc()).all()
+    models = db.query(AiModel).order_by(AiModel.sort_order.asc(), AiModel.id.asc()).all()
+    return _serialize_ai_models(models)
 
 
 def _resolve_ai_model(db: Session, requested_model: Optional[str]) -> Tuple[str, List[str]]:

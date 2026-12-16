@@ -155,11 +155,19 @@ def run_all_tests():
         f"0.0.0.0バインド設定={has_0000}, 全3コンテナ稼働={containers_up}",
     )
 
-    # TC-01-02: 動的ホスト名によるバックエンドURL解決
+    # TC-01-02: フロントエンド同一オリジンプロキシ(:4204/api -> backend:8000) & 動的ホスト名フォールバック検証
     with open(os.path.join(WORKSPACE_DIR, "frontend/src/app/services/api.service.ts")) as f:
         api_ts = f.read()
-    dynamic_host = "window.location.hostname" in api_ts and ":3004" in api_ts
-    record("TC-01-02", dynamic_host, "window.location.hostname:3004 による動的URL解決を確認")
+    dynamic_host = "window.location.hostname" in api_ts and ":3004" in api_ts and "withFallback" in api_ts
+    has_proxy_conf = os.path.isfile(os.path.join(WORKSPACE_DIR, "frontend/proxy.conf.js"))
+    st_proxy_stats, _, _ = http_request("/api/stats/summary", base=FRONTEND_URL)
+    st_proxy_manuals, _, _ = http_request("/api/manuals", base=FRONTEND_URL)
+    proxy_ok = st_proxy_stats == 200 and st_proxy_manuals == 200 and has_proxy_conf
+    record(
+        "TC-01-02",
+        dynamic_host and proxy_ok,
+        f"同一オリジンProxy(:4204/api -> status={st_proxy_stats}/{st_proxy_manuals}) & window.location.hostname:3004 自動フォールバックを確認",
+    )
 
     # TC-01-03: CORS + withCredentials: true 共存検証
     st, hdrs, _ = http_request(

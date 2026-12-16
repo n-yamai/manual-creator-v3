@@ -181,13 +181,19 @@ class ApiKeysStatusResponse(BaseModel):
 
 
 class AiModelResponse(BaseModel):
-    """ダウンロード済みのGemini AIモデル情報および使用設定をフロントエンドへ返却するため。"""
+    """ダウンロード済みのGemini AIモデル情報および使用設定・適性・消費目安をフロントエンドへ返却するため。"""
     id: str
     name: str
     description: Optional[str] = None
     is_enabled: bool = False
     sort_order: int = 0
     updated_at: Optional[datetime] = None
+    is_recommended: bool = False
+    suitability: str = "standard"
+    recommendation_badge: Optional[str] = None
+    suitability_note: Optional[str] = None
+    credit_cost_level: str = "medium"
+    credit_cost_label: Optional[str] = None
 
     class Config:
         from_attributes = True

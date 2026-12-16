@@ -12,5 +12,5 @@ COPY . .
 
 EXPOSE 4200
 
-# 開発用サーバーを外部接続許可して起動 (ホストチェック無効化)
-CMD ["npx", "ng", "serve", "--host", "0.0.0.0", "--port", "4200", "--disable-host-check"]
+# 開発用サーバーを外部接続許可・リバースプロキシ有効状態で起動 (ホストチェック無効化)
+CMD ["npx", "ng", "serve", "--host", "0.0.0.0", "--port", "4200", "--disable-host-check", "--proxy-config", "proxy.conf.js"]

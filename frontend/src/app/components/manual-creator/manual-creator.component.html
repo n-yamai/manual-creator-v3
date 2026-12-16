@@ -36,6 +36,10 @@
         <lucide-icon [name]="SettingsIcon" class="nav-icon"></lucide-icon>
         <span *ngIf="!uiService.isSidebarCollapsed">設定</span>
       </a>
+      <a class="nav-item" routerLink="/help" title="Markdown記法・制限事項ヘルプ">
+        <lucide-icon [name]="HelpCircleIcon" class="nav-icon"></lucide-icon>
+        <span *ngIf="!uiService.isSidebarCollapsed">Markdownヘルプ</span>
+      </a>
 
       <ng-container *ngIf="!uiService.isSidebarCollapsed">
         <hr class="sidebar-divider">
@@ -254,6 +258,8 @@
               *ngFor="let model of aiModels"
               class="model-card"
               [class.selected]="selectedModel === model.id"
+              [class.is-recommended]="model.suitability === 'recommended'"
+              [class.is-unsuitable]="model.suitability === 'unsuitable'"
               (click)="selectModel(model.id)"
             >
               <input
@@ -267,6 +273,25 @@
                 <span class="model-name">{{ model.name }}</span>
                 <code class="model-id-pill">{{ model.id }}</code>
               </div>
+
+              <div class="model-meta-badges">
+                <span
+                  *ngIf="model.recommendation_badge"
+                  class="suitability-badge"
+                  [attr.data-suitability]="model.suitability || 'standard'"
+                >
+                  {{ model.recommendation_badge }}
+                </span>
+                <span
+                  *ngIf="model.credit_cost_label"
+                  class="cost-badge"
+                  [attr.data-cost]="model.credit_cost_level || 'medium'"
+                >
+                  {{ model.credit_cost_label }}
+                </span>
+              </div>
+
+              <p class="model-suitability-note" *ngIf="model.suitability_note">{{ model.suitability_note }}</p>
               <p class="model-desc" *ngIf="model.description">{{ model.description }}</p>
             </label>
           </div>

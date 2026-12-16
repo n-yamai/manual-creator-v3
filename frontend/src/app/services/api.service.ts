@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpEventType } from '@angular/common/http';
-import { Observable } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { HttpClient, HttpErrorResponse, HttpEventType } from '@angular/common/http';
+import { Observable, throwError } from 'rxjs';
+import { catchError, map } from 'rxjs/operators';
 
 export interface ManualImage {
   id: number;
@@ -62,6 +62,12 @@ export interface AiModel {
   is_enabled?: boolean;
   sort_order?: number;
   updated_at?: string;
+  is_recommended?: boolean;
+  suitability?: 'recommended' | 'standard' | 'caution' | 'unsuitable' | string;
+  recommendation_badge?: string | null;
+  suitability_note?: string | null;
+  credit_cost_level?: 'low' | 'medium' | 'high' | 'very_high' | 'unknown' | string;
+  credit_cost_label?: string | null;
 }
 
 export interface ApiKeyItem {
@@ -117,12 +123,25 @@ export interface UploadVideoOptions {
   providedIn: 'root'
 })
 export class ApiService {
-  private get baseUrl(): string {
-    // v3 バックエンドのホストポート 3004 へ動的に接続する
+  private useDirectBackendPort = false;
+
+  /**
+   * 外部サーバ実行時にバックエンド用ポート(3004)がファイアウォール等で遮断されている環境でも確実に通信できるよう、
+   * デフォルトではフロントエンド同一オリジン（/api -> Angular Dev Server Proxy -> http://backend:8000/api）を使用し、
+   * プロキシ非経由環境等で同一オリジン通信が失敗した場合には window.location.hostname:3004 へ自動フォールバックする。
+   */
+  public get directBackendUrl(): string {
+    const protocol = (typeof window !== 'undefined' && window.location && window.location.protocol)
+      ? window.location.protocol
+      : 'http:';
     const hostname = (typeof window !== 'undefined' && window.location && window.location.hostname)
       ? window.location.hostname
       : 'localhost';
-    return `http://${hostname}:3004`;
+    return `${protocol}//${hostname}:3004`;
+  }
+
+  private get baseUrl(): string {
+    return this.useDirectBackendPort ? this.directBackendUrl : '';
   }
 
   private get apiUrl(): string {
@@ -133,58 +152,70 @@ export class ApiService {
     return { withCredentials: true };
   }
 
-  constructor(private http: HttpClient) {}
-
-  getModels(): Observable<AiModel[]> {
-    return this.http.get<AiModel[]>(`${this.apiUrl}/models`, this.defaultOptions);
-  }
-
-  getSettingsModels(): Observable<AiModel[]> {
-    return this.http.get<AiModel[]>(`${this.apiUrl}/settings/models`, this.defaultOptions);
-  }
-
-  syncSettingsModels(): Observable<AiModel[]> {
-    return this.http.post<AiModel[]>(`${this.apiUrl}/settings/models/sync`, {}, this.defaultOptions);
-  }
-
-  updateEnabledModels(enabledModelIds: string[]): Observable<AiModel[]> {
-    return this.http.put<AiModel[]>(
-      `${this.apiUrl}/settings/models`,
-      { enabled_model_ids: enabledModelIds },
-      this.defaultOptions
+  private withFallback<T>(requestFn: (targetApiUrl: string) => Observable<T>): Observable<T> {
+    return requestFn(this.apiUrl).pipe(
+      catchError((err: HttpErrorResponse) => {
+        if (!this.useDirectBackendPort && (err.status === 0 || err.status === 502 || err.status === 504)) {
+          this.useDirectBackendPort = true;
+          return requestFn(`${this.directBackendUrl}/api`);
+        }
+        return throwError(() => err);
+      })
     );
   }
 
+  constructor(private http: HttpClient) {}
+
+  getModels(): Observable<AiModel[]> {
+    return this.withFallback(apiUrl => this.http.get<AiModel[]>(`${apiUrl}/models`, this.defaultOptions));
+  }
+
+  getSettingsModels(): Observable<AiModel[]> {
+    return this.withFallback(apiUrl => this.http.get<AiModel[]>(`${apiUrl}/settings/models`, this.defaultOptions));
+  }
+
+  syncSettingsModels(): Observable<AiModel[]> {
+    return this.withFallback(apiUrl => this.http.post<AiModel[]>(`${apiUrl}/settings/models/sync`, {}, this.defaultOptions));
+  }
+
+  updateEnabledModels(enabledModelIds: string[]): Observable<AiModel[]> {
+    return this.withFallback(apiUrl => this.http.put<AiModel[]>(
+      `${apiUrl}/settings/models`,
+      { enabled_model_ids: enabledModelIds },
+      this.defaultOptions
+    ));
+  }
+
   getApiKeysStatus(): Observable<ApiKeysStatus> {
-    return this.http.get<ApiKeysStatus>(`${this.apiUrl}/settings/api-keys`, this.defaultOptions);
+    return this.withFallback(apiUrl => this.http.get<ApiKeysStatus>(`${apiUrl}/settings/api-keys`, this.defaultOptions));
   }
 
   addApiKey(label: string, apiKey: string): Observable<any> {
-    return this.http.post(`${this.apiUrl}/settings/api-keys`, { label, api_key: apiKey }, this.defaultOptions);
+    return this.withFallback(apiUrl => this.http.post(`${apiUrl}/settings/api-keys`, { label, api_key: apiKey }, this.defaultOptions));
   }
 
   setActiveApiKey(id: string): Observable<any> {
-    return this.http.put(`${this.apiUrl}/settings/api-keys/active`, { id }, this.defaultOptions);
+    return this.withFallback(apiUrl => this.http.put(`${apiUrl}/settings/api-keys/active`, { id }, this.defaultOptions));
   }
 
   deleteApiKeyItem(id: string): Observable<any> {
-    return this.http.delete(`${this.apiUrl}/settings/api-keys/${id}`, this.defaultOptions);
+    return this.withFallback(apiUrl => this.http.delete(`${apiUrl}/settings/api-keys/${id}`, this.defaultOptions));
   }
 
   getApiKeyStatus(): Observable<ApiKeyStatus> {
-    return this.http.get<ApiKeyStatus>(`${this.apiUrl}/settings/api-key`, this.defaultOptions);
+    return this.withFallback(apiUrl => this.http.get<ApiKeyStatus>(`${apiUrl}/settings/api-key`, this.defaultOptions));
   }
 
   getDashboardStats(): Observable<DashboardStats> {
-    return this.http.get<DashboardStats>(`${this.apiUrl}/stats/summary`, this.defaultOptions);
+    return this.withFallback(apiUrl => this.http.get<DashboardStats>(`${apiUrl}/stats/summary`, this.defaultOptions));
   }
 
   getManuals(): Observable<Manual[]> {
-    return this.http.get<Manual[]>(`${this.apiUrl}/manuals`, this.defaultOptions);
+    return this.withFallback(apiUrl => this.http.get<Manual[]>(`${apiUrl}/manuals`, this.defaultOptions));
   }
 
   getManual(id: number): Observable<Manual> {
-    return this.http.get<Manual>(`${this.apiUrl}/manuals/${id}`, this.defaultOptions);
+    return this.withFallback(apiUrl => this.http.get<Manual>(`${apiUrl}/manuals/${id}`, this.defaultOptions));
   }
 
   updateManual(id: number, data: {
@@ -196,46 +227,51 @@ export class ApiService {
     is_favorite?: boolean;
     change_summary?: string;
   }): Observable<Manual> {
-    return this.http.put<Manual>(`${this.apiUrl}/manuals/${id}`, data, this.defaultOptions);
+    return this.withFallback(apiUrl => this.http.put<Manual>(`${apiUrl}/manuals/${id}`, data, this.defaultOptions));
   }
 
   toggleFavorite(id: number): Observable<Manual> {
-    return this.http.patch<Manual>(`${this.apiUrl}/manuals/${id}/favorite`, {}, this.defaultOptions);
+    return this.withFallback(apiUrl => this.http.patch<Manual>(`${apiUrl}/manuals/${id}/favorite`, {}, this.defaultOptions));
   }
 
   duplicateManual(id: number): Observable<Manual> {
-    return this.http.post<Manual>(`${this.apiUrl}/manuals/${id}/duplicate`, {}, this.defaultOptions);
+    return this.withFallback(apiUrl => this.http.post<Manual>(`${apiUrl}/manuals/${id}/duplicate`, {}, this.defaultOptions));
   }
 
   deleteManual(id: number): Observable<any> {
-    return this.http.delete<any>(`${this.apiUrl}/manuals/${id}`, this.defaultOptions);
+    return this.withFallback(apiUrl => this.http.delete<any>(`${apiUrl}/manuals/${id}`, this.defaultOptions));
   }
 
   getRevisions(manualId: number): Observable<ManualRevision[]> {
-    return this.http.get<ManualRevision[]>(`${this.apiUrl}/manuals/${manualId}/revisions`, this.defaultOptions);
+    return this.withFallback(apiUrl => this.http.get<ManualRevision[]>(`${apiUrl}/manuals/${manualId}/revisions`, this.defaultOptions));
   }
 
   restoreRevision(manualId: number, revisionId: number): Observable<Manual> {
-    return this.http.post<Manual>(`${this.apiUrl}/manuals/${manualId}/revisions/${revisionId}/restore`, {}, this.defaultOptions);
+    return this.withFallback(apiUrl => this.http.post<Manual>(`${apiUrl}/manuals/${manualId}/revisions/${revisionId}/restore`, {}, this.defaultOptions));
   }
 
   uploadVideoWithOptions(opts: UploadVideoOptions): Observable<{ status: string; progress?: number; body?: Manual }> {
-    const formData = new FormData();
-    formData.append('file', opts.file);
-    if (opts.title) formData.append('title', opts.title);
-    if (opts.category) formData.append('category', opts.category);
-    if (opts.tags) formData.append('tags', opts.tags);
-    if (opts.templateType) formData.append('template_type', opts.templateType);
-    if (opts.detailLevel) formData.append('detail_level', opts.detailLevel);
-    if (opts.promptInstruction) formData.append('prompt_instruction', opts.promptInstruction);
-    if (opts.modelName) formData.append('model_name', opts.modelName);
-    if (opts.skipAi) formData.append('skip_ai', 'true');
+    const buildFormData = () => {
+      const formData = new FormData();
+      formData.append('file', opts.file);
+      if (opts.title) formData.append('title', opts.title);
+      if (opts.category) formData.append('category', opts.category);
+      if (opts.tags) formData.append('tags', opts.tags);
+      if (opts.templateType) formData.append('template_type', opts.templateType);
+      if (opts.detailLevel) formData.append('detail_level', opts.detailLevel);
+      if (opts.promptInstruction) formData.append('prompt_instruction', opts.promptInstruction);
+      if (opts.modelName) formData.append('model_name', opts.modelName);
+      if (opts.skipAi) formData.append('skip_ai', 'true');
+      return formData;
+    };
 
-    return this.http.post<Manual>(`${this.apiUrl}/manuals/upload`, formData, {
-      ...this.defaultOptions,
-      reportProgress: true,
-      observe: 'events'
-    }).pipe(
+    return this.withFallback(apiUrl =>
+      this.http.post<Manual>(`${apiUrl}/manuals/upload`, buildFormData(), {
+        ...this.defaultOptions,
+        reportProgress: true,
+        observe: 'events'
+      })
+    ).pipe(
       map(event => {
         switch (event.type) {
           case HttpEventType.UploadProgress:
@@ -259,49 +295,63 @@ export class ApiService {
       detail_level?: string;
     }
   ): Observable<Manual> {
-    return this.http.post<Manual>(
-      `${this.apiUrl}/manuals/${manualId}/generate-from-video`,
-      options,
-      this.defaultOptions
+    return this.withFallback(apiUrl =>
+      this.http.post<Manual>(
+        `${apiUrl}/manuals/${manualId}/generate-from-video`,
+        options,
+        this.defaultOptions
+      )
     );
   }
 
   extractFrame(manualId: number, timestamp: number, description?: string): Observable<ManualImage> {
-    return this.http.post<ManualImage>(`${this.apiUrl}/manuals/${manualId}/extract-frame`, {
-      timestamp,
-      description
-    }, this.defaultOptions);
+    return this.withFallback(apiUrl =>
+      this.http.post<ManualImage>(`${apiUrl}/manuals/${manualId}/extract-frame`, {
+        timestamp,
+        description
+      }, this.defaultOptions)
+    );
   }
 
   uploadCustomImage(manualId: number, file: File, description?: string): Observable<ManualImage> {
-    const formData = new FormData();
-    formData.append('file', file);
-    if (description) {
-      formData.append('description', description);
-    }
-    return this.http.post<ManualImage>(`${this.apiUrl}/manuals/${manualId}/upload-image`, formData, this.defaultOptions);
+    return this.withFallback(apiUrl => {
+      const formData = new FormData();
+      formData.append('file', file);
+      if (description) {
+        formData.append('description', description);
+      }
+      return this.http.post<ManualImage>(`${apiUrl}/manuals/${manualId}/upload-image`, formData, this.defaultOptions);
+    });
   }
 
   updateImageMeta(manualId: number, imageId: number, data: { description?: string; sort_order?: number }): Observable<ManualImage> {
-    return this.http.patch<ManualImage>(`${this.apiUrl}/manuals/${manualId}/images/${imageId}`, data, this.defaultOptions);
+    return this.withFallback(apiUrl =>
+      this.http.patch<ManualImage>(`${apiUrl}/manuals/${manualId}/images/${imageId}`, data, this.defaultOptions)
+    );
   }
 
   deleteImage(manualId: number, imageId: number): Observable<any> {
-    return this.http.delete<any>(`${this.apiUrl}/manuals/${manualId}/images/${imageId}`, this.defaultOptions);
+    return this.withFallback(apiUrl =>
+      this.http.delete<any>(`${apiUrl}/manuals/${manualId}/images/${imageId}`, this.defaultOptions)
+    );
   }
 
   updateImage(manualId: number, imageId: number, blob: Blob): Observable<ManualImage> {
-    const formData = new FormData();
-    formData.append('file', blob, `edited_image_${imageId}.png`);
-    return this.http.post<ManualImage>(`${this.apiUrl}/manuals/${manualId}/images/${imageId}/update`, formData, this.defaultOptions);
+    return this.withFallback(apiUrl => {
+      const formData = new FormData();
+      formData.append('file', blob, `edited_image_${imageId}.png`);
+      return this.http.post<ManualImage>(`${apiUrl}/manuals/${manualId}/images/${imageId}/update`, formData, this.defaultOptions);
+    });
   }
 
   refineManual(manualId: number, instruction: string, currentContent: string, modelName: string): Observable<{ refined_content: string; revision_id?: number }> {
-    return this.http.post<{ refined_content: string; revision_id?: number }>(`${this.apiUrl}/manuals/${manualId}/refine`, {
-      instruction,
-      current_content: currentContent,
-      model_name: modelName
-    }, this.defaultOptions);
+    return this.withFallback(apiUrl =>
+      this.http.post<{ refined_content: string; revision_id?: number }>(`${apiUrl}/manuals/${manualId}/refine`, {
+        instruction,
+        current_content: currentContent,
+        model_name: modelName
+      }, this.defaultOptions)
+    );
   }
 
   getPdfUrl(id: number): string {
@@ -324,11 +374,11 @@ export class ApiService {
 
   // Backup & Restore APIs
   getBackups(): Observable<BackupItem[]> {
-    return this.http.get<BackupItem[]>(`${this.apiUrl}/backups`, this.defaultOptions);
+    return this.withFallback(apiUrl => this.http.get<BackupItem[]>(`${apiUrl}/backups`, this.defaultOptions));
   }
 
   createBackup(): Observable<BackupItem> {
-    return this.http.post<BackupItem>(`${this.apiUrl}/backups`, {}, this.defaultOptions);
+    return this.withFallback(apiUrl => this.http.post<BackupItem>(`${apiUrl}/backups`, {}, this.defaultOptions));
   }
 
   getBackupDownloadUrl(filename: string): string {
@@ -336,16 +386,22 @@ export class ApiService {
   }
 
   restoreBackup(filename: string): Observable<BackupRestoreResult> {
-    return this.http.post<BackupRestoreResult>(`${this.apiUrl}/backups/${encodeURIComponent(filename)}/restore`, {}, this.defaultOptions);
+    return this.withFallback(apiUrl =>
+      this.http.post<BackupRestoreResult>(`${apiUrl}/backups/${encodeURIComponent(filename)}/restore`, {}, this.defaultOptions)
+    );
   }
 
   restoreFromUploadedBackup(file: File): Observable<BackupRestoreResult> {
-    const formData = new FormData();
-    formData.append('file', file);
-    return this.http.post<BackupRestoreResult>(`${this.apiUrl}/backups/restore-upload`, formData, this.defaultOptions);
+    return this.withFallback(apiUrl => {
+      const formData = new FormData();
+      formData.append('file', file);
+      return this.http.post<BackupRestoreResult>(`${apiUrl}/backups/restore-upload`, formData, this.defaultOptions);
+    });
   }
 
   deleteBackup(filename: string): Observable<{ message: string }> {
-    return this.http.delete<{ message: string }>(`${this.apiUrl}/backups/${encodeURIComponent(filename)}`, this.defaultOptions);
+    return this.withFallback(apiUrl =>
+      this.http.delete<{ message: string }>(`${apiUrl}/backups/${encodeURIComponent(filename)}`, this.defaultOptions)
+    );
   }
 }

@@ -12,6 +12,11 @@ services:
       - "0.0.0.0:5436:5432"
     volumes:
       - postgres_v3_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U manual_user -d manual_db"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
 
   backend:
     build:
@@ -30,7 +35,8 @@ services:
       - ./backend:/app
       - media_v3_data:/app/media
     depends_on:
-      - db
+      db:
+        condition: service_healthy
 
   frontend:
     build:
@@ -45,6 +51,7 @@ services:
       - /app/node_modules
     environment:
       - NODE_ENV=development
+      - BACKEND_PROXY_TARGET=http://backend:8000
       - TZ=Asia/Tokyo
     depends_on:
       - backend

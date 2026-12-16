@@ -59,6 +59,170 @@ def parse_gemini_error(e: Exception) -> str:
     return f"【Gemini APIエラー】AI処理中にエラーが発生しました（{error_type}: {error_str}）"
 
 
+def classify_gemini_model_metadata(
+    model_id: str,
+    name: str = "",
+    description: str = "",
+) -> Dict[str, Any]:
+    """
+    モデルID・表示名・説明文から、本アプリ（動画マルチモーダル解析＋日本語Markdown手順書生成）への
+    適性（おすすめ表記）と消費クレジット目安を判定する。
+    Gemini APIのListModelsには価格やアプリ適性情報が含まれないため、ユーザーが画像生成モデル等を
+    誤選択したり想定外の高コストモデルを選んでしまうのを防ぐ目的でメタ情報を補完する。
+    """
+    mid = (model_id or "").lower()
+    desc_lower = (description or "").lower()
+    name_lower = (name or "").lower()
+    combined = f"{mid} {name_lower} {desc_lower}"
+
+    # 1. 本アプリ（動画解析・手順書生成）に不向きな特化モデルを最優先で分類する
+    is_image_model = (
+        any(k in mid for k in ["image", "imagen", "nano-banana"])
+        or "image generation" in desc_lower
+        or "generate images" in desc_lower
+    )
+    if is_image_model:
+        return {
+            "is_recommended": False,
+            "suitability": "unsuitable",
+            "recommendation_badge": "画像生成向け（非推奨）",
+            "suitability_note": "画像生成に特化したモデルのため、動画解析や手順書テキスト生成には適していません。",
+            "credit_cost_level": "medium",
+            "credit_cost_label": "消費目安: ★★★☆☆（画像生成課金・用途外）",
+            "display_priority": 90,
+        }
+
+    is_audio_live_model = any(
+        k in mid for k in ["tts", "audio", "live", "speech", "dialog"]
+    )
+    if is_audio_live_model:
+        return {
+            "is_recommended": False,
+            "suitability": "unsuitable",
+            "recommendation_badge": "音声・会話向け（非推奨）",
+            "suitability_note": "音声合成・リアルタイム会話向けモデルのため、手順書生成には適していません。",
+            "credit_cost_level": "medium",
+            "credit_cost_label": "消費目安: ★★★☆☆（音声処理向け・用途外）",
+            "display_priority": 91,
+        }
+
+    is_special_model = any(
+        k in mid for k in ["embedding", "aqa", "robotics", "computer-use", "veo", "lyria"]
+    ) or "gemma" in mid
+    if is_special_model:
+        return {
+            "is_recommended": False,
+            "suitability": "unsuitable",
+            "recommendation_badge": "特殊用途（非推奨）",
+            "suitability_note": "動画からの手順書生成以外の特殊用途向けモデルです。",
+            "credit_cost_level": "unknown",
+            "credit_cost_label": "消費目安: ―（用途外モデル）",
+            "display_priority": 92,
+        }
+
+    # 2. モデル系統（Flash-Lite / Flash / Pro / Thinking）と世代・安定版の判定
+    is_lite = any(k in mid for k in ["flash-lite", "flash-8b", "lite"])
+    is_flash = ("flash" in mid) and not is_lite
+    is_pro = "pro" in mid
+    is_thinking = any(k in mid for k in ["thinking", "deep-research"])
+    is_preview_or_exp = any(k in mid for k in ["preview", "exp", "experimental", "learnlm"])
+    is_legacy = any(k in mid for k in ["gemini-1.0", "gemini-1.5", "gemini-pro-vision"])
+    is_modern = any(k in mid for k in ["gemini-2.5", "gemini-2.0", "gemini-3", "gemini-flash-latest", "gemini-pro-latest"])
+
+    # 3. コスト目安の算出（動画1本あたりのおおよそのクレジット・料金感）
+    if is_lite:
+        cost_level = "low"
+        cost_label = "消費目安: ★☆☆☆☆（超低コスト・無料枠◎ / 動画1本 約0.1〜0.5円）"
+    elif is_flash:
+        cost_level = "low"
+        cost_label = "消費目安: ★★☆☆☆（低コスト・コスパ◎ / 動画1本 約0.5〜2円）"
+    elif is_thinking:
+        cost_level = "high"
+        cost_label = "消費目安: ★★★★☆（高コスト・推論トークン消費大 / 動画1本 約5〜25円）"
+    elif is_pro:
+        cost_level = "high"
+        cost_label = "消費目安: ★★★★☆（高コスト・高精度 / 動画1本 約5〜20円）"
+    else:
+        cost_level = "medium"
+        cost_label = "消費目安: ★★★☆☆（標準コスト / 動画1本 約2〜8円）"
+
+    # 4. 本アプリへのおすすめ度・適性バッジの判定
+    if is_thinking:
+        return {
+            "is_recommended": False,
+            "suitability": "caution",
+            "recommendation_badge": "推論特化（消費大）",
+            "suitability_note": "思考トークンを多く消費するため応答が遅くコストが高めです。通常はFlash系がおすすめです。",
+            "credit_cost_level": cost_level,
+            "credit_cost_label": cost_label,
+            "display_priority": 55,
+        }
+
+    if is_modern and not is_preview_or_exp and not is_legacy:
+        if is_flash:
+            return {
+                "is_recommended": True,
+                "suitability": "recommended",
+                "recommendation_badge": "★ おすすめ（最適バランス）",
+                "suitability_note": "動画解析の精度・処理速度・消費クレジットのバランスが最も優れており、本アプリに最適です。",
+                "credit_cost_level": cost_level,
+                "credit_cost_label": cost_label,
+                "display_priority": 10 if "2.5" in mid or "3" in mid else 15,
+            }
+        if is_lite:
+            return {
+                "is_recommended": True,
+                "suitability": "recommended",
+                "recommendation_badge": "★ おすすめ（省コスト）",
+                "suitability_note": "クレジット消費を抑えつつ高速に手順書を生成できます。無料枠や短い動画に最適です。",
+                "credit_cost_level": cost_level,
+                "credit_cost_label": cost_label,
+                "display_priority": 20,
+            }
+        if is_pro:
+            return {
+                "is_recommended": True,
+                "suitability": "recommended",
+                "recommendation_badge": "★ おすすめ（高精度重視）",
+                "suitability_note": "消費クレジットは高めですが、複雑な画面操作や長尺動画から高品質な手順書を生成できます。",
+                "credit_cost_level": cost_level,
+                "credit_cost_label": cost_label,
+                "display_priority": 25,
+            }
+
+    if is_preview_or_exp:
+        return {
+            "is_recommended": False,
+            "suitability": "caution",
+            "recommendation_badge": "プレビュー / 実験版",
+            "suitability_note": "仕様変更やレート制限が厳しい場合があります。安定利用にはおすすめモデルを推奨します。",
+            "credit_cost_level": cost_level,
+            "credit_cost_label": cost_label,
+            "display_priority": 50,
+        }
+
+    if is_legacy:
+        return {
+            "is_recommended": False,
+            "suitability": "standard",
+            "recommendation_badge": "旧世代モデル",
+            "suitability_note": "旧世代のモデルです。より高速・高精度な最新世代のおすすめモデルを推奨します。",
+            "credit_cost_level": cost_level,
+            "credit_cost_label": cost_label,
+            "display_priority": 60,
+        }
+
+    return {
+        "is_recommended": False,
+        "suitability": "standard",
+        "recommendation_badge": "汎用モデル",
+        "suitability_note": "手順書生成に利用可能な汎用Geminiモデルです。",
+        "credit_cost_level": cost_level,
+        "credit_cost_label": cost_label,
+        "display_priority": 40,
+    }
+
+
 TEMPLATE_PROMPTS = {
     "standard": (
         "【構成テンプレート: 標準ステップバイステップ手順書】\n"

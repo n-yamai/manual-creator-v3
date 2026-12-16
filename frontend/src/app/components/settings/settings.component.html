@@ -36,6 +36,10 @@
         <lucide-icon [name]="SettingsIcon" class="nav-icon"></lucide-icon>
         <span *ngIf="!uiService.isSidebarCollapsed">設定</span>
       </a>
+      <a class="nav-item" routerLink="/help" title="Markdown記法・制限事項ヘルプ">
+        <lucide-icon [name]="HelpCircleIcon" class="nav-icon"></lucide-icon>
+        <span *ngIf="!uiService.isSidebarCollapsed">Markdownヘルプ</span>
+      </a>
 
       <ng-container *ngIf="!uiService.isSidebarCollapsed">
         <hr class="sidebar-divider">
@@ -381,9 +385,22 @@
               </div>
 
               <div class="models-toolbar-right">
+                <label class="recommended-filter-toggle" title="本アプリに適したおすすめモデルのみ絞り込み表示">
+                  <input type="checkbox" [(ngModel)]="showRecommendedOnly">
+                  <span>★ おすすめのみ表示 ({{ recommendedModelsCount }})</span>
+                </label>
                 <span class="selection-count-badge" [class.zero-selected]="selectedModelIds.size === 0">
                   選択肢として使用するモデル: <strong>{{ selectedModelIds.size }}</strong> / {{ downloadedModels.length }} 件
                 </span>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-recommended-bulk"
+                  (click)="selectRecommendedModels()"
+                  [disabled]="recommendedModelsCount === 0"
+                  title="本アプリに適したおすすめモデルのみにチェックを入れます"
+                >
+                  ★ おすすめのみ選択
+                </button>
                 <button type="button" class="btn btn-sm btn-secondary" (click)="selectAllModels()">
                   表示中をすべて選択
                 </button>
@@ -391,6 +408,11 @@
                   表示中をすべて解除
                 </button>
               </div>
+            </div>
+
+            <!-- 消費クレジット・おすすめ表記の凡例ガイド -->
+            <div class="model-guide-banner">
+              <span>💡 <strong>モデル選びの目安:</strong> 動画解析・手順書生成には「<strong>★ おすすめ</strong>」表記の Flash / Pro 系モデルをご利用ください。画像生成や音声特化モデルは本アプリの用途に適しません。消費目安は標準的な3〜5分動画1本あたりの概算です。</span>
             </div>
 
             <!-- モデルが1件も選択されていない場合の注意案内 -->
@@ -407,6 +429,8 @@
                 *ngFor="let model of filteredModels"
                 class="model-check-card"
                 [class.is-checked]="isModelSelected(model.id)"
+                [class.is-recommended]="model.suitability === 'recommended'"
+                [class.is-unsuitable]="model.suitability === 'unsuitable'"
               >
                 <input
                   type="checkbox"
@@ -419,6 +443,28 @@
                     <span class="model-display-name">{{ model.name }}</span>
                     <code class="model-id-code">{{ model.id }}</code>
                   </div>
+
+                  <!-- おすすめ・用途適性バッジ & 消費クレジット目安 -->
+                  <div class="model-meta-badges">
+                    <span
+                      *ngIf="model.recommendation_badge"
+                      class="suitability-badge"
+                      [attr.data-suitability]="model.suitability || 'standard'"
+                    >
+                      {{ model.recommendation_badge }}
+                    </span>
+                    <span
+                      *ngIf="model.credit_cost_label"
+                      class="cost-badge"
+                      [attr.data-cost]="model.credit_cost_level || 'medium'"
+                    >
+                      {{ model.credit_cost_label }}
+                    </span>
+                  </div>
+
+                  <p class="model-suitability-note" *ngIf="model.suitability_note">
+                    {{ model.suitability_note }}
+                  </p>
                   <p class="model-description" *ngIf="model.description">
                     {{ model.description }}
                   </p>

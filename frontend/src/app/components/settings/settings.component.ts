@@ -36,6 +36,7 @@ import {
   ChevronRight,
   Download,
   Sliders,
+  HelpCircle,
   X
 } from 'lucide-angular';
 
@@ -79,6 +80,7 @@ export class SettingsComponent implements OnInit {
   selectedModelIds = new Set<string>();
   savedModelIds = new Set<string>();
   modelSearchQuery = '';
+  showRecommendedOnly = false;
   isLoadingModels = false;
   isSyncingModels = false;
   isSavingModels = false;
@@ -110,6 +112,7 @@ export class SettingsComponent implements OnInit {
   ChevronRightIcon = ChevronRight;
   DownloadIcon = Download;
   SlidersIcon = Sliders;
+  HelpCircleIcon = HelpCircle;
   ClearIcon = X;
 
   constructor(
@@ -295,12 +298,32 @@ export class SettingsComponent implements OnInit {
 
   get filteredModels(): AiModel[] {
     const q = this.modelSearchQuery.trim().toLowerCase();
-    if (!q) return this.downloadedModels;
-    return this.downloadedModels.filter(m =>
-      (m.name || '').toLowerCase().includes(q) ||
-      (m.id || '').toLowerCase().includes(q) ||
-      (m.description || '').toLowerCase().includes(q)
-    );
+    return this.downloadedModels.filter(m => {
+      if (this.showRecommendedOnly && !m.is_recommended) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        (m.name || '').toLowerCase().includes(q) ||
+        (m.id || '').toLowerCase().includes(q) ||
+        (m.description || '').toLowerCase().includes(q) ||
+        (m.recommendation_badge || '').toLowerCase().includes(q) ||
+        (m.credit_cost_label || '').toLowerCase().includes(q)
+      );
+    });
+  }
+
+  get recommendedModelsCount(): number {
+    return this.downloadedModels.filter(m => m.is_recommended).length;
+  }
+
+  selectRecommendedModels(): void {
+    this.selectedModelIds.clear();
+    for (const m of this.downloadedModels) {
+      if (m.is_recommended) {
+        this.selectedModelIds.add(m.id);
+      }
+    }
   }
 
   get lastSyncedAt(): string | null {

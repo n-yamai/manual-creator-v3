@@ -10,6 +10,7 @@ import {
   AiModel
 } from '../../services/api.service';
 import { UiService } from '../../services/ui.service';
+import { formatMarkdownDecorations } from '../../utils/markdown-formatter';
 import { MarkdownModule } from 'ngx-markdown';
 import {
   LucideAngularModule,
@@ -70,7 +71,10 @@ export interface TocItem {
 }
 
 export type CanvasTool = 'rect' | 'circle' | 'arrow' | 'badge' | 'text' | 'highlight' | 'mosaic' | 'crop';
-export type WorkspaceLayout = 'standard' | 'focus-write' | 'focus-media';
+export type WorkspaceLayout = 'standard' | 'focus-write' | 'focus-media' | 'focus-preview' | 'custom';
+export type ImageSortMode = 'default' | 'content-order' | 'timestamp-asc' | 'timestamp-desc' | 'newest';
+
+const IMAGE_SORT_STORAGE_KEY = 'manualai_image_sort_mode';
 
 @Component({
   selector: 'app-manual-editor',
@@ -93,10 +97,24 @@ export class ManualEditorComponent implements OnInit {
   isExportDropdownOpen = false;
   isRevisionModalOpen = false;
   isAiVideoModalOpen = false;
+  isVideoFullscreen = false;
+  isImageEditorFullscreen = false;
+
+  // 画像一覧の並び替えモード
+  imageSortMode: ImageSortMode = 'default';
+  imageSortOptions: { value: ImageSortMode; label: string }[] = [
+    { value: 'default', label: '登録順（デフォルト）' },
+    { value: 'content-order', label: '手順書への貼り付け順' },
+    { value: 'timestamp-asc', label: 'タイムスタンプ順（早い順）' },
+    { value: 'timestamp-desc', label: 'タイムスタンプ順（遅い順）' },
+    { value: 'newest', label: '追加が新しい順' }
+  ];
 
   // レイアウト・パネル表示状態（執筆スタイルに応じた柔軟な画面構成を実現するため）
   workspaceLayout: WorkspaceLayout = 'standard';
-  showMediaColumn = true;
+  showVideoPanel = true;
+  showImagesPanel = true;
+  showEditorColumn = true;
   showAiRefinePanel = true;
   showPreviewPanel = true;
   showTocOutline = true;
@@ -234,6 +252,7 @@ export class ManualEditorComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    this.restoreImageSortMode();
     const idParam = this.route.snapshot.paramMap.get('id');
     if (idParam) {
       this.manualId = parseInt(idParam, 10);
@@ -247,7 +266,7 @@ export class ManualEditorComponent implements OnInit {
     }
   }
 
-  // キーボードショートカット (Cmd+S / Ctrl+S) による即時保存を可能にするため
+  // キーボードショートカット (Cmd+S / Ctrl+S 保存、Esc 全画面解除、動画全画面時の再生/コマ送り)
   @HostListener('window:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
@@ -255,7 +274,92 @@ export class ManualEditorComponent implements OnInit {
       if (!this.saving && this.manual) {
         this.saveManual();
       }
+      return;
     }
+
+    if (event.key === 'Escape') {
+      if (this.isVideoFullscreen) {
+        event.preventDefault();
+        this.isVideoFullscreen = false;
+        return;
+      }
+      if (this.isImageEditorFullscreen) {
+        event.preventDefault();
+        this.isImageEditorFullscreen = false;
+        return;
+      }
+    }
+
+    // 動画全画面表示中は、入力要素にフォーカスがない場合にキーボードで再生・コマ送りを可能にする
+    if (this.isVideoFullscreen) {
+      const target = event.target as HTMLElement | null;
+      const tagName = target?.tagName?.toLowerCase();
+      if (tagName === 'input' || tagName === 'textarea' || tagName === 'select') {
+        return;
+      }
+      if (event.key === ' ') {
+        event.preventDefault();
+        this.togglePlay();
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        this.skipSeconds(event.shiftKey ? -1 : -0.2);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        this.skipSeconds(event.shiftKey ? 1 : 0.2);
+      }
+    }
+  }
+
+  toggleVideoFullscreen(): void {
+    this.isVideoFullscreen = !this.isVideoFullscreen;
+  }
+
+  toggleImageEditorFullscreen(): void {
+    this.isImageEditorFullscreen = !this.isImageEditorFullscreen;
+  }
+
+  private restoreImageSortMode(): void {
+    try {
+      const saved = localStorage.getItem(IMAGE_SORT_STORAGE_KEY) as ImageSortMode | null;
+      if (saved && this.imageSortOptions.some(opt => opt.value === saved)) {
+        this.imageSortMode = saved;
+      }
+    } catch {
+      // ストレージ利用不可環境ではデフォルト値のまま継続
+    }
+  }
+
+  onImageSortModeChange(mode: ImageSortMode): void {
+    this.imageSortMode = mode;
+    try {
+      localStorage.setItem(IMAGE_SORT_STORAGE_KEY, mode);
+    } catch {
+      // ストレージ利用不可時は無視
+    }
+  }
+
+  get selectedRefineModelInfo(): AiModel | null {
+    if (!this.selectedRefineModel || !this.aiModels || this.aiModels.length === 0) {
+      return null;
+    }
+    return this.aiModels.find(m => m.id === this.selectedRefineModel) || null;
+  }
+
+  formatModelOptionLabel(model: AiModel): string {
+    const prefix = model.is_recommended
+      ? '★おすすめ | '
+      : (model.suitability === 'unsuitable' ? '[非推奨] ' : '');
+    const costShort = this.extractShortCostBadge(model.credit_cost_label);
+    return `${prefix}${model.name} (${model.id})${costShort ? ' — ' + costShort : ''}`;
+  }
+
+  private extractShortCostBadge(label?: string | null): string {
+    if (!label) return '';
+    const starMatch = label.match(/[★☆]{5}/);
+    if (starMatch) {
+      return `消費:${starMatch[0]}`;
+    }
+    return '';
   }
 
   @HostListener('document:click', ['$event'])
@@ -269,30 +373,129 @@ export class ManualEditorComponent implements OnInit {
     this.isDirty = true;
   }
 
+  get isVideoPanelVisible(): boolean {
+    return Boolean(this.manual?.video_path) && this.showVideoPanel;
+  }
+
+  get showMediaColumn(): boolean {
+    return this.isVideoPanelVisible || this.showImagesPanel;
+  }
+
+  get visibleMainPanelCount(): number {
+    return (this.showMediaColumn ? 1 : 0)
+      + (this.showEditorColumn ? 1 : 0)
+      + (this.showPreviewPanel ? 1 : 0);
+  }
+
+  get isVideoToggleDisabled(): boolean {
+    return this.isVideoPanelVisible && !this.showImagesPanel && this.visibleMainPanelCount <= 1;
+  }
+
+  get isImagesToggleDisabled(): boolean {
+    return this.showImagesPanel && !this.isVideoPanelVisible && this.visibleMainPanelCount <= 1;
+  }
+
+  private syncWorkspaceLayoutState(): void {
+    // 個別トグル操作後も上部プリセットボタンのアクティブ表示が実態と矛盾しないよう同期する
+    const allMediaShown = (!this.manual?.video_path || this.showVideoPanel) && this.showImagesPanel;
+    const noMediaShown = !this.showMediaColumn;
+
+    if (allMediaShown && this.showEditorColumn && this.showPreviewPanel) {
+      this.workspaceLayout = 'standard';
+    } else if (noMediaShown && this.showEditorColumn && this.showPreviewPanel) {
+      this.workspaceLayout = 'focus-write';
+    } else if (allMediaShown && this.showEditorColumn && !this.showPreviewPanel) {
+      this.workspaceLayout = 'focus-media';
+    } else if (noMediaShown && !this.showEditorColumn && this.showPreviewPanel) {
+      this.workspaceLayout = 'focus-preview';
+    } else {
+      this.workspaceLayout = 'custom';
+    }
+  }
+
   setWorkspaceLayout(layout: WorkspaceLayout): void {
     this.workspaceLayout = layout;
     if (layout === 'standard') {
-      this.showMediaColumn = true;
+      this.showVideoPanel = true;
+      this.showImagesPanel = true;
+      this.showEditorColumn = true;
       this.showPreviewPanel = true;
     } else if (layout === 'focus-write') {
-      this.showMediaColumn = false;
+      this.showVideoPanel = false;
+      this.showImagesPanel = false;
+      this.isVideoFullscreen = false;
+      this.showEditorColumn = true;
       this.showPreviewPanel = true;
     } else if (layout === 'focus-media') {
-      this.showMediaColumn = true;
+      this.showVideoPanel = true;
+      this.showImagesPanel = true;
+      this.showEditorColumn = true;
       this.showPreviewPanel = false;
+    } else if (layout === 'focus-preview') {
+      this.showVideoPanel = false;
+      this.showImagesPanel = false;
+      this.isVideoFullscreen = false;
+      this.showEditorColumn = false;
+      this.showPreviewPanel = true;
+    }
+  }
+
+  setMobileTab(tab: 'edit' | 'preview'): void {
+    this.activeTab = tab;
+    // モバイル幅でタブを切り替えた際に対象パネルが非表示のまま空画面になるのを防ぐ
+    if (tab === 'preview' && !this.showPreviewPanel) {
+      this.showPreviewPanel = true;
+      this.syncWorkspaceLayoutState();
+    } else if (tab === 'edit' && !this.showEditorColumn && !this.showMediaColumn) {
+      this.showEditorColumn = true;
+      this.syncWorkspaceLayoutState();
     }
   }
 
   toggleAiRefinePanel(): void {
+    if (!this.showEditorColumn) {
+      // エディタ非表示中にAI補正ボタンを押した場合はエディタごと復帰させる
+      this.showEditorColumn = true;
+      this.showAiRefinePanel = true;
+      this.syncWorkspaceLayoutState();
+      return;
+    }
     this.showAiRefinePanel = !this.showAiRefinePanel;
   }
 
-  togglePreviewPanel(): void {
-    this.showPreviewPanel = !this.showPreviewPanel;
+  toggleEditorColumn(): void {
+    if (this.showEditorColumn && this.visibleMainPanelCount <= 1) {
+      return;
+    }
+    this.showEditorColumn = !this.showEditorColumn;
+    this.syncWorkspaceLayoutState();
   }
 
-  toggleMediaColumn(): void {
-    this.showMediaColumn = !this.showMediaColumn;
+  togglePreviewPanel(): void {
+    if (this.showPreviewPanel && this.visibleMainPanelCount <= 1) {
+      return;
+    }
+    this.showPreviewPanel = !this.showPreviewPanel;
+    this.syncWorkspaceLayoutState();
+  }
+
+  toggleVideoPanel(): void {
+    if (this.isVideoToggleDisabled) {
+      return;
+    }
+    this.showVideoPanel = !this.showVideoPanel;
+    if (!this.showVideoPanel) {
+      this.isVideoFullscreen = false;
+    }
+    this.syncWorkspaceLayoutState();
+  }
+
+  toggleImagesPanel(): void {
+    if (this.isImagesToggleDisabled) {
+      return;
+    }
+    this.showImagesPanel = !this.showImagesPanel;
+    this.syncWorkspaceLayoutState();
   }
 
   toggleExportDropdown(event: Event): void {
@@ -566,6 +769,9 @@ export class ManualEditorComponent implements OnInit {
       case 'code':
         this.wrapSelectionWith('\n```\n', '\n```\n', 'コマンドまたはコード');
         break;
+      case 'br':
+        this.insertTextAtCursor('<br>\n');
+        break;
       case 'pagebreak':
         this.insertPageBreak();
         break;
@@ -627,9 +833,80 @@ export class ManualEditorComponent implements OnInit {
 
   // 画像が現在Markdown本文中で参照されているかを判定する（未使用画像の整理をしやすくするため）
   isImageUsedInContent(img: ManualImage): boolean {
-    if (!this.manual?.content || !img.image_path) return false;
+    return this.getImageContentPosition(img) !== Number.MAX_SAFE_INTEGER;
+  }
+
+  // 本文中で画像が最初に出現する文字位置を返す（貼り付け順ソートと使用中判定の共通ロジック）
+  private getImageContentPosition(img: ManualImage): number {
+    const content = this.manual?.content || '';
+    if (!content || !img.image_path) return Number.MAX_SAFE_INTEGER;
     const filename = img.image_path.split('/').pop() || '';
-    return filename.length > 0 && this.manual.content.includes(filename);
+    if (!filename) return Number.MAX_SAFE_INTEGER;
+    const idx = content.indexOf(filename);
+    return idx >= 0 ? idx : Number.MAX_SAFE_INTEGER;
+  }
+
+  // 本文中での貼り付け順（1始まりの連番）を返す。未使用画像は null
+  getImageContentSequenceNumber(img: ManualImage): number | null {
+    const pos = this.getImageContentPosition(img);
+    if (pos === Number.MAX_SAFE_INTEGER) return null;
+
+    const images = this.manual?.images || [];
+    const usedPositions = images
+      .map(item => ({ id: item.id, pos: this.getImageContentPosition(item) }))
+      .filter(entry => entry.pos !== Number.MAX_SAFE_INTEGER)
+      .sort((a, b) => a.pos - b.pos || a.id - b.id);
+
+    const rank = usedPositions.findIndex(entry => entry.id === img.id);
+    return rank >= 0 ? rank + 1 : null;
+  }
+
+  // 元の manual.images 配列を破壊せず、選択された並び替えモードに応じた表示用配列を返す
+  get sortedImages(): ManualImage[] {
+    const images = this.manual?.images || [];
+    if (images.length <= 1) return images;
+
+    const copied = [...images];
+    switch (this.imageSortMode) {
+      case 'content-order':
+        return copied.sort((a, b) => {
+          const posA = this.getImageContentPosition(a);
+          const posB = this.getImageContentPosition(b);
+          if (posA !== posB) return posA - posB;
+          // どちらも未使用の場合はタイムスタンプ昇順 -> ID順
+          const tsA = a.timestamp ?? Number.MAX_SAFE_INTEGER;
+          const tsB = b.timestamp ?? Number.MAX_SAFE_INTEGER;
+          if (tsA !== tsB) return tsA - tsB;
+          return a.id - b.id;
+        });
+
+      case 'timestamp-asc':
+        return copied.sort((a, b) => {
+          const tsA = a.timestamp ?? Number.MAX_SAFE_INTEGER;
+          const tsB = b.timestamp ?? Number.MAX_SAFE_INTEGER;
+          if (tsA !== tsB) return tsA - tsB;
+          return a.id - b.id;
+        });
+
+      case 'timestamp-desc':
+        return copied.sort((a, b) => {
+          const hasA = a.timestamp !== null && a.timestamp !== undefined;
+          const hasB = b.timestamp !== null && b.timestamp !== undefined;
+          if (hasA && !hasB) return -1;
+          if (!hasA && hasB) return 1;
+          if (hasA && hasB && a.timestamp !== b.timestamp) {
+            return (b.timestamp as number) - (a.timestamp as number);
+          }
+          return b.id - a.id;
+        });
+
+      case 'newest':
+        return copied.sort((a, b) => b.id - a.id);
+
+      case 'default':
+      default:
+        return copied;
+    }
   }
 
   // キャプション（説明文）のインライン保存
@@ -828,10 +1105,7 @@ export class ManualEditorComponent implements OnInit {
 
     let content = this.manual.content;
 
-    // 1. 改ページコメントをプレビュー用視覚要素に変換
-    content = content.replace(/<!--\s*pagebreak\s*-->/gi, '\n<div class="page-break"></div>\n');
-
-    // 2. 任意のポート番号や相対パスの画像参照を現在のバックエンドURL + キャッシュバスターへ統一
+    // 1. 任意のポート番号や相対パスの画像参照を現在のバックエンドURL + キャッシュバスターへ統一
     content = content.replace(
       /!\[([^\]]*)\]\((?:https?:\/\/[^\/]+\/api\/media\/|\/api\/media\/|images\/)?([^)?]+)(?:\?[^)]*)?\)/g,
       (match, alt, filename) => {
@@ -841,7 +1115,7 @@ export class ManualEditorComponent implements OnInit {
       }
     );
 
-    // 3. 未置換のインデックスプレースホルダー ![image](0) のフォールバック解決
+    // 2. 未置換のインデックスプレースホルダー ![image](0) のフォールバック解決
     const images = this.manual.images;
     if (images && images.length > 0) {
       content = content.replace(
@@ -858,29 +1132,8 @@ export class ManualEditorComponent implements OnInit {
       );
     }
 
-    // 4. GitHub風コールアウト (> [!NOTE], > [!TIP], > [!IMPORTANT], > [!WARNING], > [!CAUTION]) をプレビュー用HTMLに変換
-    const calloutMeta: Record<string, { label: string; cls: string }> = {
-      NOTE: { label: 'ℹ️ 補足 (NOTE)', cls: 'callout-note' },
-      TIP: { label: '💡 ヒント (TIP)', cls: 'callout-tip' },
-      IMPORTANT: { label: '📌 重要 (IMPORTANT)', cls: 'callout-important' },
-      WARNING: { label: '⚠️ 注意 (WARNING)', cls: 'callout-warning' },
-      CAUTION: { label: '🚨 警告 (CAUTION)', cls: 'callout-caution' }
-    };
-
-    content = content.replace(
-      /^>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*\n((?:>.*(?:\n|$))+)/gm,
-      (match, type, bodyLines) => {
-        const meta = calloutMeta[type] || calloutMeta['NOTE'];
-        const cleanedBody = bodyLines
-          .split('\n')
-          .map((l: string) => l.replace(/^>\s?/, ''))
-          .join('\n')
-          .trim();
-        return `\n<div class="callout-box ${meta.cls}"><div class="callout-title">${meta.label}</div><div class="callout-body">${cleanedBody}</div></div>\n`;
-      }
-    );
-
-    return content;
+    // 3. 改ページ・<br>正規化・コールアウト・太字補正を共通フォーマッタで適用
+    return formatMarkdownDecorations(content);
   }
 
   // 現在の再生位置から静止画を切り出す（insertImmediately=true の場合はカーソル位置へ同時挿入）
@@ -1069,6 +1322,7 @@ export class ManualEditorComponent implements OnInit {
 
   closeImageEditor(): void {
     this.isImageEditorOpen = false;
+    this.isImageEditorFullscreen = false;
     this.editingImage = null;
     this.historyStack = [];
     this.redoStack = [];
@@ -1082,8 +1336,9 @@ export class ManualEditorComponent implements OnInit {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
-      const maxWidth = 860;
-      const maxHeight = 620;
+      // 全画面表示時にも鮮明な解像度で細部を編集できるよう、内部キャンバス上限を高精細サイズに設定する
+      const maxWidth = 1600;
+      const maxHeight = 1200;
       let width = img.width;
       let height = img.height;
 

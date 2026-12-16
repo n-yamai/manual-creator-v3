@@ -339,6 +339,8 @@ class PDFService:
 
         content = markdown_content.replace('\r\n', '\n').replace('\r', '\n')
         content = re.sub(r'!\s*\[([^\]]*)\]\s*\(\s*([^)]+)\s*\)', r'![\1](\2)', content)
+        # AI出力等で閉じ**の直前に余分なスペースが入った場合でも太字装飾が反映されるよう補正する
+        content = re.sub(r'\*\*([^\s*][^*\n]*?)\s+\*\*', r'**\1**', content)
         return content
 
     @staticmethod
@@ -459,6 +461,9 @@ class PDFService:
             markdown_content,
             flags=re.IGNORECASE
         )
+
+        # nl2br拡張と<br>タグ直後の改行が重複して二重改行になるのを防ぐため正規化する
+        markdown_content = re.sub(r'<br\s*/?>\n', '<br>', markdown_content, flags=re.IGNORECASE)
 
         html_body = markdown.markdown(
             markdown_content,

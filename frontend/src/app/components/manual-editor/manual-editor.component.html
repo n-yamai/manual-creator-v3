@@ -89,6 +89,14 @@
         >
           メディア集中
         </button>
+        <button
+          class="layout-btn"
+          [class.active]="workspaceLayout === 'focus-preview'"
+          (click)="setWorkspaceLayout('focus-preview')"
+          title="プレビュー専用モード (プレビューのみ全幅表示)"
+        >
+          プレビュー
+        </button>
       </div>
 
       <!-- バージョン履歴ボタン -->
@@ -158,12 +166,78 @@
     </div>
   </header>
 
+  <!-- 常設パネル表示切替バー（どのパネルを非表示にしても必ず再表示できるように固定配置） -->
+  <div class="panel-visibility-bar no-print">
+    <span class="panel-bar-label">表示パネル:</span>
+    <div class="panel-toggle-group">
+      <button
+        *ngIf="manual.video_path"
+        type="button"
+        class="btn btn-sm view-toggle-btn"
+        [class.active]="showVideoPanel"
+        [disabled]="isVideoToggleDisabled"
+        (click)="toggleVideoPanel()"
+        [title]="isVideoToggleDisabled ? '少なくとも1つのメインパネルを表示する必要があります' : '左上の動画プレイヤーの表示/非表示を切り替え'"
+      >
+        <lucide-icon [name]="VideoIcon" class="icon-left"></lucide-icon>
+        <span>動画 {{ showVideoPanel ? '表示中' : '非表示' }}</span>
+      </button>
+
+      <button
+        type="button"
+        class="btn btn-sm view-toggle-btn"
+        [class.active]="showImagesPanel"
+        [disabled]="isImagesToggleDisabled"
+        (click)="toggleImagesPanel()"
+        [title]="isImagesToggleDisabled ? '少なくとも1つのメインパネルを表示する必要があります' : '左側の使用画像一覧の表示/非表示を切り替え'"
+      >
+        <lucide-icon [name]="ImageIcon" class="icon-left"></lucide-icon>
+        <span>使用画像 {{ showImagesPanel ? '表示中' : '非表示' }}</span>
+      </button>
+
+      <button
+        type="button"
+        class="btn btn-sm view-toggle-btn"
+        [class.active]="showEditorColumn"
+        [disabled]="showEditorColumn && visibleMainPanelCount <= 1"
+        (click)="toggleEditorColumn()"
+        [title]="(showEditorColumn && visibleMainPanelCount <= 1) ? '少なくとも1つのメインパネルを表示する必要があります' : 'Markdownエディタの表示/非表示を切り替え'"
+      >
+        <lucide-icon [name]="CodeIcon" class="icon-left"></lucide-icon>
+        <span>エディタ {{ showEditorColumn ? '表示中' : '非表示' }}</span>
+      </button>
+
+      <button
+        type="button"
+        class="btn btn-sm view-toggle-btn"
+        [class.active]="showEditorColumn && showAiRefinePanel"
+        (click)="toggleAiRefinePanel()"
+        title="AI補正パネルの表示/非表示を切り替え（エディタ非表示時はエディタも同時に表示します）"
+      >
+        <lucide-icon [name]="WandIcon" class="icon-left"></lucide-icon>
+        <span>AI補正 {{ (showEditorColumn && showAiRefinePanel) ? '表示中' : '非表示' }}</span>
+      </button>
+
+      <button
+        type="button"
+        class="btn btn-sm view-toggle-btn"
+        [class.active]="showPreviewPanel"
+        [disabled]="showPreviewPanel && visibleMainPanelCount <= 1"
+        (click)="togglePreviewPanel()"
+        [title]="(showPreviewPanel && visibleMainPanelCount <= 1) ? '少なくとも1つのメインパネルを表示する必要があります' : 'プレビュー画面の表示/非表示を切り替え'"
+      >
+        <lucide-icon [name]="EyeIcon" class="icon-left"></lucide-icon>
+        <span>プレビュー {{ showPreviewPanel ? '表示中' : '非表示' }}</span>
+      </button>
+    </div>
+  </div>
+
   <!-- モバイル表示用タブ切替 -->
   <div class="mobile-tabs no-print">
-    <button [class.active]="activeTab === 'edit'" (click)="activeTab = 'edit'">
+    <button [class.active]="activeTab === 'edit'" (click)="setMobileTab('edit')">
       <lucide-icon [name]="EditIcon" class="icon-left"></lucide-icon> 編集・メディア
     </button>
-    <button [class.active]="activeTab === 'preview'" (click)="activeTab = 'preview'">
+    <button [class.active]="activeTab === 'preview'" (click)="setMobileTab('preview')">
       <lucide-icon [name]="EyeIcon" class="icon-left"></lucide-icon> プレビュー
     </button>
   </div>
@@ -175,24 +249,48 @@
     <section
       class="workspace-column media-column no-print"
       *ngIf="showMediaColumn"
+      [class.is-only-column]="!showEditorColumn && !showPreviewPanel"
       [class.mobile-hidden]="activeTab !== 'edit'"
     >
       <!-- 紐付け録画プレイヤーカード -->
-      <div class="card media-card" *ngIf="manual.video_path">
+      <div class="card media-card" *ngIf="isVideoPanelVisible" [class.is-video-fullscreen]="isVideoFullscreen">
         <div class="card-title-bar">
           <div class="bar-title">
             <lucide-icon [name]="VideoIcon" class="bar-icon"></lucide-icon>
             <span>紐付け録画</span>
+            <span class="video-fs-hint" *ngIf="isVideoFullscreen">
+              Space: 再生/停止 ・ ←/→: ±0.2s（Shift併用で±1s） ・ Esc: 元に戻す
+            </span>
           </div>
 
           <div class="video-bar-actions">
             <button
+              type="button"
+              class="btn btn-sm btn-secondary video-fs-btn"
+              (click)="toggleVideoFullscreen()"
+              [title]="isVideoFullscreen ? '通常表示に戻す (Esc)' : 'ブラウザ全体（100%）に拡大して切り出しやすくする'"
+            >
+              <lucide-icon [name]="isVideoFullscreen ? MinimizeIcon : Maximize2Icon" class="icon-left"></lucide-icon>
+              <span>{{ isVideoFullscreen ? '縮小' : '全画面' }}</span>
+            </button>
+            <button
               class="btn btn-sm btn-ai-video"
+              *ngIf="!isVideoFullscreen"
               (click)="isAiVideoModalOpen = true"
               title="この録画をGemini AIで解析して手順書本文と静止画を自動生成します"
             >
               <lucide-icon [name]="SparklesIcon" class="icon-left"></lucide-icon>
               AI自動生成
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm view-toggle-btn"
+              *ngIf="!isVideoFullscreen"
+              [disabled]="isVideoToggleDisabled"
+              (click)="toggleVideoPanel()"
+              title="動画プレイヤーを非表示にする（上部の表示パネルバーから再表示できます）"
+            >
+              <lucide-icon [name]="MinimizeIcon" style="width: 13px; height: 13px;"></lucide-icon>
             </button>
           </div>
         </div>
@@ -300,7 +398,7 @@
       </div>
 
       <!-- 使用画像・静止画一覧カード -->
-      <div class="card images-card">
+      <div class="card images-card" *ngIf="showImagesPanel">
         <div class="card-title-bar">
           <div class="bar-title">
             <lucide-icon [name]="ImageIcon" class="bar-icon"></lucide-icon>
@@ -323,9 +421,34 @@
               <lucide-icon [name]="UploadIcon" class="icon-left"></lucide-icon>
               {{ isUploadingCustomImage ? '追加中...' : '画像を追加' }}
             </button>
+            <button
+              type="button"
+              class="btn btn-sm view-toggle-btn"
+              [disabled]="isImagesToggleDisabled"
+              (click)="toggleImagesPanel()"
+              title="使用画像パネルを非表示にする（上部の表示パネルバーから再表示できます）"
+            >
+              <lucide-icon [name]="MinimizeIcon" style="width: 13px; height: 13px;"></lucide-icon>
+            </button>
           </div>
         </div>
         <p class="section-desc">画像クリックで動画位置へシーク。キャプションをクリックすると説明文を直接編集できます。</p>
+
+        <!-- 画像並び替えバー -->
+        <div class="images-sort-bar" *ngIf="manual.images && manual.images.length > 1">
+          <label class="images-sort-label" for="imageSortSelect">並び替え:</label>
+          <select
+            id="imageSortSelect"
+            [ngModel]="imageSortMode"
+            (ngModelChange)="onImageSortModeChange($event)"
+            class="images-sort-select"
+            title="左側の画像一覧の表示順序を切り替えます"
+          >
+            <option *ngFor="let opt of imageSortOptions" [value]="opt.value">
+              {{ opt.label }}
+            </option>
+          </select>
+        </div>
 
         <div *ngIf="!manual.images || manual.images.length === 0" class="no-images-msg">
           <p>画像がまだありません。「画像を追加」からアップロードするか、動画の「静止画切り出し」で追加してください。</p>
@@ -333,7 +456,7 @@
 
         <div class="images-grid" *ngIf="manual.images && manual.images.length > 0">
           <div
-            *ngFor="let img of manual.images; let i = index"
+            *ngFor="let img of sortedImages; let i = index"
             class="image-item"
             [class.is-used]="isImageUsedInContent(img)"
             (click)="onImageClick(img)"
@@ -343,7 +466,10 @@
 
               <!-- 本文使用中 / 未使用 バッジ -->
               <span class="usage-badge" [class.used]="isImageUsedInContent(img)">
-                {{ isImageUsedInContent(img) ? '✓ 本文使用中' : '未使用' }}
+                <ng-container *ngIf="getImageContentSequenceNumber(img) as seq; else unusedTpl">
+                  ✓ 本文 #{{ seq }}
+                </ng-container>
+                <ng-template #unusedTpl>未使用</ng-template>
               </span>
 
               <!-- タイムスタンプ または アップロード バッジ -->
@@ -418,7 +544,11 @@
     </section>
 
     <!-- 中央カラム: リッチMarkdownエディタ & AI補正パネル -->
-    <section class="workspace-column editor-column no-print" [class.mobile-hidden]="activeTab !== 'edit'">
+    <section
+      class="workspace-column editor-column no-print"
+      *ngIf="showEditorColumn"
+      [class.mobile-hidden]="activeTab !== 'edit'"
+    >
       <div class="card text-editor-card">
         <div class="card-title-bar">
           <div class="bar-title">
@@ -428,32 +558,12 @@
           <div class="card-title-actions">
             <button
               class="btn btn-sm view-toggle-btn"
-              [class.active]="showMediaColumn"
-              (click)="toggleMediaColumn()"
-              title="左側の動画・画像パネルの表示/非表示を切り替え"
+              [disabled]="visibleMainPanelCount <= 1"
+              (click)="toggleEditorColumn()"
+              title="Markdownエディタを非表示にする（上部の表示パネルバーからいつでも再表示できます）"
             >
-              <lucide-icon [name]="VideoIcon" class="icon-left"></lucide-icon>
-              <span>メディア {{ showMediaColumn ? '非表示' : '表示' }}</span>
-            </button>
-
-            <button
-              class="btn btn-sm view-toggle-btn"
-              [class.active]="showAiRefinePanel"
-              (click)="toggleAiRefinePanel()"
-              title="AI補正パネルの表示/非表示を切り替え"
-            >
-              <lucide-icon [name]="WandIcon" class="icon-left"></lucide-icon>
-              <span>AI補正 {{ showAiRefinePanel ? '非表示' : '表示' }}</span>
-            </button>
-
-            <button
-              class="btn btn-sm view-toggle-btn"
-              [class.active]="showPreviewPanel"
-              (click)="togglePreviewPanel()"
-              title="プレビュー画面の表示/非表示を切り替え"
-            >
-              <lucide-icon [name]="EyeIcon" class="icon-left"></lucide-icon>
-              <span>プレビュー {{ showPreviewPanel ? '非表示' : '表示' }}</span>
+              <lucide-icon [name]="MinimizeIcon" class="icon-left"></lucide-icon>
+              <span>非表示</span>
             </button>
           </div>
         </div>
@@ -468,6 +578,7 @@
           <button type="button" class="fmt-btn" (click)="insertFormat('checklist')" title="完了確認チェックリスト">☑️ チェック</button>
           <button type="button" class="fmt-btn" (click)="insertFormat('table')" title="Markdownテーブル挿入">📊 表</button>
           <button type="button" class="fmt-btn" (click)="insertFormat('code')" title="コードブロック挿入">&lt;/&gt;</button>
+          <button type="button" class="fmt-btn" (click)="insertFormat('br')" title="強制改行 (&lt;br&gt;) を挿入">↵ 改行</button>
           <span class="fmt-sep"></span>
           <button type="button" class="fmt-btn fmt-tip" (click)="insertFormat('tip')" title="ヒント・補足ボックス挿入">💡 ヒント</button>
           <button type="button" class="fmt-btn fmt-note" (click)="insertFormat('note')" title="参考情報ボックス挿入">ℹ️ 補足</button>
@@ -475,6 +586,15 @@
           <button type="button" class="fmt-btn fmt-caution" (click)="insertFormat('caution')" title="警告ボックス挿入">🚨 警告</button>
           <span class="fmt-sep"></span>
           <button type="button" class="fmt-btn fmt-pagebreak" (click)="insertFormat('pagebreak')" title="PDF・印刷用の改ページタグを挿入">📄 改ページ</button>
+          <a
+            routerLink="/help"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="fmt-btn fmt-help-link"
+            title="使用可能なMarkdown記法と制限事項を別タブで開きます"
+          >
+            ❓ 記法ヘルプ
+          </a>
         </div>
 
         <textarea
@@ -518,7 +638,7 @@
                 *ngFor="let model of aiModels"
                 [value]="model.id"
               >
-                {{ model.name }} ({{ model.id }})
+                {{ formatModelOptionLabel(model) }}
               </option>
             </select>
             <a
@@ -534,6 +654,24 @@
         </div>
 
         <div class="ai-refine-body">
+          <!-- 選択中モデルのおすすめ・消費クレジット目安バー -->
+          <div class="selected-model-hint-bar" *ngIf="selectedRefineModelInfo as sm">
+            <span
+              *ngIf="sm.recommendation_badge"
+              class="suitability-badge"
+              [attr.data-suitability]="sm.suitability || 'standard'"
+            >
+              {{ sm.recommendation_badge }}
+            </span>
+            <span
+              *ngIf="sm.credit_cost_label"
+              class="cost-badge"
+              [attr.data-cost]="sm.credit_cost_level || 'medium'"
+            >
+              {{ sm.credit_cost_label }}
+            </span>
+            <span class="model-hint-note" *ngIf="sm.suitability_note">{{ sm.suitability_note }}</span>
+          </div>
           <div class="preset-group">
             <span class="preset-label">クイック指示:</span>
             <div class="preset-buttons">
@@ -747,9 +885,26 @@
         <label>使用AIモデル</label>
         <select *ngIf="aiModels.length > 0" [(ngModel)]="selectedRefineModel" class="modal-input">
           <option *ngFor="let m of aiModels" [value]="m.id">
-            {{ m.name }} ({{ m.id }})
+            {{ formatModelOptionLabel(m) }}
           </option>
         </select>
+        <div class="selected-model-hint-bar modal-model-hint" *ngIf="selectedRefineModelInfo as sm">
+          <span
+            *ngIf="sm.recommendation_badge"
+            class="suitability-badge"
+            [attr.data-suitability]="sm.suitability || 'standard'"
+          >
+            {{ sm.recommendation_badge }}
+          </span>
+          <span
+            *ngIf="sm.credit_cost_label"
+            class="cost-badge"
+            [attr.data-cost]="sm.credit_cost_level || 'medium'"
+          >
+            {{ sm.credit_cost_label }}
+          </span>
+          <span class="model-hint-note" *ngIf="sm.suitability_note">{{ sm.suitability_note }}</span>
+        </div>
         <div *ngIf="!isLoadingModels && aiModels.length === 0" class="refine-alert alert-error" style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
           <span>使用するAIモデルが設定されていません。設定画面からモデルをダウンロード・選択してください。</span>
           <a routerLink="/settings" class="btn btn-sm btn-secondary">設定画面へ</a>
@@ -803,16 +958,27 @@
 <!-- ==========================================================================
      Pro Canvas 静止画アノテーションエディタモーダル (v3 Argon Edition)
      ========================================================================== -->
-<div class="modal-overlay animate-fade-in no-print" *ngIf="isImageEditorOpen">
-  <div class="image-editor-modal">
+<div class="modal-overlay animate-fade-in no-print" [class.is-fullscreen-overlay]="isImageEditorFullscreen" *ngIf="isImageEditorOpen">
+  <div class="image-editor-modal" [class.is-fullscreen]="isImageEditorFullscreen">
     <div class="modal-header">
       <div class="modal-title">
         <lucide-icon [name]="EditIcon" class="header-icon"></lucide-icon>
         <span>Pro 静止画アノテーション編集（図形・番号スタンプ・テキスト・モザイク・切り抜き）</span>
       </div>
-      <button class="close-btn" (click)="closeImageEditor()">
-        <lucide-icon [name]="CloseIcon"></lucide-icon>
-      </button>
+      <div class="modal-header-actions">
+        <button
+          type="button"
+          class="btn btn-sm btn-secondary modal-fs-btn"
+          (click)="toggleImageEditorFullscreen()"
+          [title]="isImageEditorFullscreen ? '通常サイズに戻す (Esc)' : 'ブラウザ全体（100%）に拡大表示'"
+        >
+          <lucide-icon [name]="isImageEditorFullscreen ? MinimizeIcon : Maximize2Icon" class="icon-left"></lucide-icon>
+          <span>{{ isImageEditorFullscreen ? '元に戻す' : '全画面表示' }}</span>
+        </button>
+        <button class="close-btn" (click)="closeImageEditor()" title="閉じる">
+          <lucide-icon [name]="CloseIcon"></lucide-icon>
+        </button>
+      </div>
     </div>
 
     <!-- ツールバー -->

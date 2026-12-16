@@ -703,6 +703,128 @@
   background-color: var(--primary-light);
 }
 
+.model-check-card.is-recommended:not(.is-checked) {
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.model-check-card.is-unsuitable {
+  opacity: 0.72;
+}
+
+.model-check-card.is-unsuitable:hover,
+.model-check-card.is-unsuitable.is-checked {
+  opacity: 1;
+}
+
+.recommended-filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-main);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  padding: 5px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.recommended-filter-toggle input {
+  accent-color: #059669;
+  cursor: pointer;
+}
+
+.btn-recommended-bulk {
+  background-color: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  font-weight: 700;
+}
+
+.btn-recommended-bulk:hover:not(:disabled) {
+  background-color: rgba(16, 185, 129, 0.24);
+}
+
+.model-guide-banner {
+  padding: 9px 13px;
+  border-radius: 9px;
+  background-color: var(--surface-container-low);
+  border: 1px solid var(--border-color);
+  font-size: 0.77rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.model-meta-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.suitability-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.69rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: var(--surface-container);
+  color: var(--text-muted);
+}
+
+.suitability-badge[data-suitability="recommended"] {
+  background-color: rgba(16, 185, 129, 0.16);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.suitability-badge[data-suitability="caution"] {
+  background-color: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.suitability-badge[data-suitability="unsuitable"] {
+  background-color: rgba(239, 68, 68, 0.12);
+  color: #b91c1c;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.cost-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+}
+
+.cost-badge[data-cost="low"] {
+  color: #0369a1;
+  border-color: rgba(14, 165, 233, 0.35);
+  background-color: rgba(14, 165, 233, 0.08);
+}
+
+.cost-badge[data-cost="high"],
+.cost-badge[data-cost="very_high"] {
+  color: #b45309;
+  border-color: rgba(245, 158, 11, 0.4);
+  background-color: rgba(245, 158, 11, 0.09);
+}
+
+.model-suitability-note {
+  margin: 2px 0 0 0;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.4;
+}
+
 .model-checkbox {
   width: 17px;
   height: 17px;

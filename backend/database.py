@@ -1,3 +1,4 @@
+import time
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
@@ -127,3 +128,26 @@ def run_migrations():
 
     except Exception as e:
         print(f"Migration check completed with notice/warning: {e}")
+
+
+def init_db_with_retry(max_retries: int = 30, retry_interval: float = 2.0) -> None:
+    """
+    外部サーバでの初回起動時やDBコンテナ再起動時に、PostgreSQLの初期化完了前に
+    バックエンドが起動して接続拒否（Connection refused）でワーカープロセスが停止するのを防ぐため、
+    DB接続確認・テーブル作成・マイグレーションをリトライ付きで安全に実行する。
+    """
+    last_error = None
+    for attempt in range(1, max_retries + 1):
+        try:
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+            Base.metadata.create_all(bind=engine)
+            run_migrations()
+            return
+        except Exception as e:
+            last_error = e
+            print(f"[Database Init] Waiting for PostgreSQL to be ready ({attempt}/{max_retries}): {e}")
+            time.sleep(retry_interval)
+
+    print(f"[Database Init] Warning: Could not initialize database after {max_retries} attempts: {last_error}")
+
