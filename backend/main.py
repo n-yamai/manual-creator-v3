@@ -1120,7 +1120,12 @@ def export_pdf(manual_id: int, include_toc: bool = True, db: Session = Depends(g
 
 
 @app.get("/api/manuals/{manual_id}/html")
-def export_html(manual_id: int, include_toc: bool = True, db: Session = Depends(get_db)):
+def export_html(
+    manual_id: int,
+    include_toc: bool = True,
+    toc_style: str = "top",
+    db: Session = Depends(get_db)
+):
     manual = db.query(Manual).filter(Manual.id == manual_id).first()
     if not manual:
         raise HTTPException(status_code=404, detail="Manual not found")
@@ -1132,7 +1137,8 @@ def export_html(manual_id: int, include_toc: bool = True, db: Session = Depends(
         created_at_str=created_at_str,
         category=getattr(manual, "category", None),
         tags=getattr(manual, "tags", None),
-        include_toc=include_toc
+        include_toc=include_toc,
+        toc_style=toc_style
     )
 
     encoded_filename = quote(manual.title.replace(' ', '_'))

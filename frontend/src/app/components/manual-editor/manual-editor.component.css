@@ -292,6 +292,45 @@
   cursor: pointer;
 }
 
+.dropdown-toc-style-box {
+  padding: 6px 12px 8px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background-color: var(--surface-container-low);
+  border-radius: 6px;
+  margin: 2px 4px 4px 4px;
+}
+
+.toc-style-caption {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-subtle);
+}
+
+.toc-style-radios {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.toc-style-radio {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-main);
+  cursor: pointer;
+  user-select: none;
+}
+
+.toc-style-radio input {
+  accent-color: var(--primary);
+  margin: 0;
+  cursor: pointer;
+}
+
 @keyframes dropdownFadeIn {
   from {
     opacity: 0;

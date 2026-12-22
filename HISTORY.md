@@ -6,12 +6,14 @@
 
 ## 🚀 最新の更新：バージョン 3.3.0 (2026-12-22)
 
-### 📋 PDF / HTML 出力時の目次出力対応（有無選択可能）
+### 📋 PDF / HTML 出力時の目次出力対応（有無・HTML目次レイアウト選択可能）
 - **目次アウトラインの自動生成 & アンカー付与 (`backend/services/pdf_service.py`, `backend/main.py`)**:
   - `PDFService._extract_toc_and_inject_anchors()` を追加し、プレビューと同様に `h1`〜`h3` 見出しから目次ボックス（`.toc-outline-box`）を自動生成するとともに、日本語見出しでも衝突しない一意なアンカーID（`toc-heading-*`）を付与しました。単一 HTML 出力では目次項目クリックによるセクションジャンプにも対応します。
   - `GET /api/manuals/{manual_id}/pdf` および `/html` にクエリパラメータ `include_toc`（デフォルト `true`）を追加しました。
-- **書き出しメニューでの目次出力 ON / OFF 切替 (`manual-editor`, `api.service.ts`)**:
-  - エディタ画面右上の「書き出し」ドロップダウン上部に **「目次を含めて出力 (PDF / HTML)」** チェックボックスを追加し、設定を `localStorage` に記憶するようにしました。
+- **HTML 専用の目次レイアウト2種類選択 (`toc_style=top|sidebar`)**:
+  - HTML 書き出し時に、プレビューと同等の **「先頭（プレビュー通り）」** と、カード構成＋スクロール追従の **「左サイドバー（追従）」**（`↑ ページ先頭へ` リンク付き・レスポンシブ／印刷対応）の2種類から選択できるようにしました（PDF 出力は先頭目次固定）。
+- **書き出しメニューでの目次出力 ON / OFF & HTML レイアウト切替 (`manual-editor`, `api.service.ts`)**:
+  - エディタ画面右上の「書き出し」ドロップダウン上部に **「目次を含めて出力 (PDF / HTML)」** チェックボックスおよび **HTML 目次レイアウト** ラジオ選択を追加し、設定を `localStorage` に記憶するようにしました。
 
 ### 🔄 HTML 手順書からの逆編集インポート & 画像一括インポート機能
 - **HTML 手順書の逆変換インポート (`backend/services/html_import_service.py`, `POST /api/manuals/import-html`)**:

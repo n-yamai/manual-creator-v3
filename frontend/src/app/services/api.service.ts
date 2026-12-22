@@ -382,8 +382,8 @@ export class ApiService {
     return `${this.apiUrl}/manuals/${id}/pdf?include_toc=${includeToc ? 'true' : 'false'}`;
   }
 
-  getHtmlUrl(id: number, includeToc: boolean = true): string {
-    return `${this.apiUrl}/manuals/${id}/html?include_toc=${includeToc ? 'true' : 'false'}`;
+  getHtmlUrl(id: number, includeToc: boolean = true, tocStyle: 'top' | 'sidebar' = 'top'): string {
+    return `${this.apiUrl}/manuals/${id}/html?include_toc=${includeToc ? 'true' : 'false'}&toc_style=${tocStyle}`;
   }
 
   getMarkdownUrl(id: number): string {

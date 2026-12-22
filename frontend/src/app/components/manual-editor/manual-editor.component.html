@@ -138,6 +138,31 @@
             >
             <span>目次を含めて出力 (PDF / HTML)</span>
           </label>
+          <div class="dropdown-toc-style-box" *ngIf="includeTocInExport" (click)="$event.stopPropagation()">
+            <span class="toc-style-caption">HTML 目次レイアウト:</span>
+            <div class="toc-style-radios">
+              <label class="toc-style-radio">
+                <input
+                  type="radio"
+                  name="htmlTocStyle"
+                  value="top"
+                  [ngModel]="htmlTocStyle"
+                  (ngModelChange)="onHtmlTocStyleChange($event)"
+                >
+                <span>先頭（プレビュー通り）</span>
+              </label>
+              <label class="toc-style-radio">
+                <input
+                  type="radio"
+                  name="htmlTocStyle"
+                  value="sidebar"
+                  [ngModel]="htmlTocStyle"
+                  (ngModelChange)="onHtmlTocStyleChange($event)"
+                >
+                <span>左サイドバー（追従）</span>
+              </label>
+            </div>
+          </div>
           <div class="dropdown-divider"></div>
           <button (click)="downloadPdf()">
             <lucide-icon [name]="FileTextIcon" class="drop-icon text-red"></lucide-icon>

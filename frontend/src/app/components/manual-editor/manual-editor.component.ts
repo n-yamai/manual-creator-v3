@@ -76,6 +76,7 @@ export type ImageSortMode = 'default' | 'content-order' | 'timestamp-asc' | 'tim
 
 const IMAGE_SORT_STORAGE_KEY = 'manualai_image_sort_mode';
 const EXPORT_TOC_STORAGE_KEY = 'manualai_export_include_toc';
+const EXPORT_HTML_TOC_STYLE_STORAGE_KEY = 'manualai_export_html_toc_style';
 
 @Component({
   selector: 'app-manual-editor',
@@ -97,6 +98,7 @@ export class ManualEditorComponent implements OnInit {
   // ドロップダウン・モーダル開閉状態
   isExportDropdownOpen = false;
   includeTocInExport = true;
+  htmlTocStyle: 'top' | 'sidebar' = 'top';
   isRevisionModalOpen = false;
   isAiVideoModalOpen = false;
   isVideoFullscreen = false;
@@ -350,8 +352,12 @@ export class ManualEditorComponent implements OnInit {
       } else if (saved === 'true') {
         this.includeTocInExport = true;
       }
+      const savedStyle = localStorage.getItem(EXPORT_HTML_TOC_STYLE_STORAGE_KEY);
+      if (savedStyle === 'sidebar' || savedStyle === 'top') {
+        this.htmlTocStyle = savedStyle;
+      }
     } catch {
-      // ストレージ利用不可時はデフォルト(true)を維持
+      // ストレージ利用不可時はデフォルト値を維持
     }
   }
 
@@ -359,6 +365,15 @@ export class ManualEditorComponent implements OnInit {
     this.includeTocInExport = includeToc;
     try {
       localStorage.setItem(EXPORT_TOC_STORAGE_KEY, includeToc ? 'true' : 'false');
+    } catch {
+      // ストレージ利用不可時は無視
+    }
+  }
+
+  onHtmlTocStyleChange(style: 'top' | 'sidebar'): void {
+    this.htmlTocStyle = style;
+    try {
+      localStorage.setItem(EXPORT_HTML_TOC_STYLE_STORAGE_KEY, style);
     } catch {
       // ストレージ利用不可時は無視
     }
@@ -1102,7 +1117,7 @@ export class ManualEditorComponent implements OnInit {
 
   downloadHtml(): void {
     this.isExportDropdownOpen = false;
-    window.open(this.apiService.getHtmlUrl(this.manualId, this.includeTocInExport), '_blank');
+    window.open(this.apiService.getHtmlUrl(this.manualId, this.includeTocInExport, this.htmlTocStyle), '_blank');
   }
 
   downloadMarkdown(): void {

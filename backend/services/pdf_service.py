@@ -363,9 +363,173 @@ class PDFService:
                 padding-left: 28px;
                 font-size: 8.6pt;
             }
+
+            /* HTML専用：左サイドバー追従目次レイアウト (toc_style=sidebar) */
+            html {
+                scroll-behavior: smooth;
+            }
+
+            body.layout-sidebar-toc {
+                background-color: #F4F7FB;
+                max-width: 1180px;
+                margin: 0 auto;
+                padding: 24px 24px 48px 24px;
+                box-sizing: border-box;
+            }
+
+            body.layout-sidebar-toc .doc-header {
+                background-color: #FFFFFF;
+                border: 1px solid #E2E8F0;
+                border-bottom: 3px solid #0050CB;
+                border-radius: 12px;
+                padding: 22px 28px;
+                margin-bottom: 20px;
+                box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+            }
+
+            .doc-layout-grid {
+                display: flex;
+                align-items: flex-start;
+                gap: 20px;
+            }
+
+            .toc-sidebar-col {
+                flex: 0 0 260px;
+                position: sticky;
+                top: 20px;
+                max-height: calc(100vh - 40px);
+                overflow-y: auto;
+            }
+
+            .toc-outline-box.toc-sidebar {
+                background-color: #FFFFFF;
+                border: 1px solid #E2E8F0;
+                border-left: 1px solid #E2E8F0;
+                border-radius: 12px;
+                padding: 16px 18px;
+                margin: 0;
+                box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+            }
+
+            .toc-sidebar .toc-header {
+                display: flex;
+                align-items: center;
+                gap: 7px;
+                font-size: 9.5pt;
+                font-weight: 700;
+                color: #0F172A;
+                padding-bottom: 10px;
+                margin-bottom: 10px;
+                border-bottom: 1px solid #E2E8F0;
+            }
+
+            .toc-sidebar .toc-list li {
+                margin: 5px 0;
+                line-height: 1.45;
+            }
+
+            .toc-sidebar .toc-lv1,
+            .toc-sidebar .toc-lv2 {
+                padding-left: 0;
+                font-size: 8.8pt;
+                font-weight: 700;
+                color: #1D4ED8;
+                margin-top: 8px;
+            }
+
+            .toc-sidebar .toc-lv3 {
+                padding-left: 10px;
+                font-size: 8.3pt;
+                font-weight: 400;
+                color: #475569;
+            }
+
+            .toc-sidebar .toc-list li a {
+                display: block;
+                padding: 2px 4px;
+                border-radius: 5px;
+                transition: background-color 0.15s ease, color 0.15s ease;
+            }
+
+            .toc-sidebar .toc-list li a:hover {
+                background-color: #EFF6FF;
+                color: #0050CB;
+                text-decoration: none;
+            }
+
+            .toc-back-top {
+                margin-top: 12px;
+                padding-top: 10px;
+                border-top: 1px solid #E2E8F0;
+                font-size: 8.2pt;
+            }
+
+            .toc-back-top a {
+                color: #64748B;
+                text-decoration: none;
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+            }
+
+            .toc-back-top a:hover {
+                color: #0050CB;
+            }
+
+            body.layout-sidebar-toc .manual-content {
+                flex: 1 1 0;
+                min-width: 0;
+                background-color: #FFFFFF;
+                border: 1px solid #E2E8F0;
+                border-radius: 12px;
+                padding: 28px 36px;
+                box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+            }
+
+            body.layout-sidebar-toc .manual-content > :first-child {
+                margin-top: 0;
+            }
+
+            @media (max-width: 860px) {
+                body.layout-sidebar-toc {
+                    padding: 14px;
+                }
+                .doc-layout-grid {
+                    flex-direction: column;
+                }
+                .toc-sidebar-col {
+                    flex: 0 0 auto;
+                    width: 100%;
+                    position: static;
+                    max-height: none;
+                }
+                body.layout-sidebar-toc .manual-content {
+                    width: 100%;
+                    padding: 20px;
+                    box-sizing: border-box;
+                }
+            }
+
+            @media print {
+                body.layout-sidebar-toc {
+                    background-color: #FFFFFF;
+                    padding: 0;
+                }
+                .doc-layout-grid {
+                    display: block;
+                }
+                .toc-sidebar-col {
+                    position: static;
+                    max-height: none;
+                    margin-bottom: 18px;
+                }
+                .toc-back-top {
+                    display: none;
+                }
+            }
         </style>
     </head>
-    <body>
+    <body id="doc-top" class="{% if use_sidebar_toc %}layout-sidebar-toc{% endif %}">
         <div class="doc-header">
             {% if category or tags_list %}
             <div class="doc-badges">
@@ -382,6 +546,29 @@ class PDFService:
                 作成・出力日時: {{ created_at }}
             </div>
         </div>
+        {% if use_sidebar_toc %}
+        <div class="doc-layout-grid">
+            <aside class="toc-sidebar-col">
+                <nav class="toc-outline-box toc-sidebar">
+                    <div class="toc-header">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0050CB" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+                        <span>目次構成（アウトライン）</span>
+                    </div>
+                    <ul class="toc-list">
+                        {% for item in toc_items %}
+                        <li class="toc-lv{{ item.level }}"><a href="#{{ item.anchor }}">{{ item.text }}</a></li>
+                        {% endfor %}
+                    </ul>
+                    <div class="toc-back-top">
+                        <a href="#doc-top">↑ ページ先頭へ</a>
+                    </div>
+                </nav>
+            </aside>
+            <div class="manual-content">
+                {{ content }}
+            </div>
+        </div>
+        {% else %}
         {% if include_toc and toc_items %}
         <nav class="toc-outline-box">
             <div class="toc-header">📋 目次構成 (アウトライン)</div>
@@ -395,6 +582,7 @@ class PDFService:
         <div class="manual-content">
             {{ content }}
         </div>
+        {% endif %}
     </body>
     </html>
     """
@@ -554,7 +742,8 @@ class PDFService:
         embed_base64: bool = True,
         category: Optional[str] = None,
         tags: Optional[str] = None,
-        include_toc: bool = True
+        include_toc: bool = True,
+        toc_style: str = "top"
     ) -> str:
         markdown_content = cls._clean_markdown(markdown_content)
 
@@ -587,6 +776,8 @@ class PDFService:
         html_body, toc_items = cls._extract_toc_and_inject_anchors(html_body)
 
         tags_list = [t.strip() for t in (tags or "").split(",") if t.strip()]
+        normalized_toc_style = "sidebar" if (toc_style or "").lower() == "sidebar" else "top"
+        use_sidebar_toc = bool(include_toc and toc_items and normalized_toc_style == "sidebar")
 
         template = Template(cls.HTML_TEMPLATE)
         return template.render(
@@ -596,7 +787,8 @@ class PDFService:
             category=category,
             tags_list=tags_list,
             include_toc=include_toc,
-            toc_items=toc_items
+            toc_items=toc_items,
+            use_sidebar_toc=use_sidebar_toc
         )
 
     @classmethod
