@@ -102,6 +102,39 @@
           <span>{{ errorMessage }}</span>
         </div>
 
+        <!-- HTML手順書からの逆編集インポートバナー -->
+        <div class="card html-import-banner">
+          <div class="html-import-left">
+            <div class="card-icon-badge badge-emerald">
+              <lucide-icon [name]="FileTextIcon"></lucide-icon>
+            </div>
+            <div>
+              <h3 class="card-title">HTML 手順書から読み込んで編集（逆編集）</h3>
+              <p class="card-subtitle">
+                HTML 形式で作成・出力された手順書（.html / .htm）を Markdown と画像へ変換し、そのままエディタ画面で編集・画像差し込みできます。
+              </p>
+            </div>
+          </div>
+          <div class="html-import-action">
+            <input
+              #htmlImportFileInput
+              type="file"
+              accept=".html,.htm,text/html"
+              class="hidden-input"
+              (change)="onHtmlImportSelected($event)"
+            >
+            <button
+              type="button"
+              class="btn btn-secondary"
+              [disabled]="isImportingHtml || isUploading || isGenerating"
+              (click)="htmlImportFileInput.click()"
+            >
+              <lucide-icon [name]="UploadIcon" class="icon-left"></lucide-icon>
+              <span>{{ isImportingHtml ? 'HTMLを読み込み中...' : 'HTML手順書を読み込む' }}</span>
+            </button>
+          </div>
+        </div>
+
         <!-- Step 1: Video File Upload & Instant Preview -->
         <div class="card form-card">
           <div class="card-header">

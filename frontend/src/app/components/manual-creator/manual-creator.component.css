@@ -115,6 +115,35 @@
   color: var(--secondary);
 }
 
+.badge-emerald {
+  background-color: var(--accent-emerald-light);
+  color: var(--accent-emerald);
+}
+
+.html-import-banner {
+  background-color: var(--bg-card);
+  border: 1px dashed var(--accent-emerald);
+  border-radius: var(--radius-lg);
+  padding: 18px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.html-import-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  flex: 1;
+  min-width: 260px;
+}
+
+.html-import-action {
+  flex-shrink: 0;
+}
+
 .card-title {
   font-size: 1.05rem;
   font-weight: 700;

@@ -141,6 +141,23 @@
           <span>設定 (APIキー: <strong>{{ activeKeyLabel ? activeKeyLabel : '未設定' }}</strong>)</span>
         </button>
 
+        <input
+          #htmlImportInput
+          type="file"
+          accept=".html,.htm,text/html"
+          style="display: none;"
+          (change)="onHtmlFileSelected($event)"
+        >
+        <button
+          class="btn btn-secondary header-action-btn"
+          [disabled]="isImportingHtml"
+          (click)="triggerHtmlImport(htmlImportInput)"
+          title="HTML形式で出力された手順書を読み込み、エディタ画面で再編集します"
+        >
+          <lucide-icon [name]="UploadIcon" class="icon-left"></lucide-icon>
+          <span>{{ isImportingHtml ? '読込中...' : 'HTML読込' }}</span>
+        </button>
+
         <button class="btn btn-primary header-action-btn" routerLink="/create">
           <lucide-icon [name]="PlusIcon" class="icon-left"></lucide-icon>
           <span>新規作成</span>

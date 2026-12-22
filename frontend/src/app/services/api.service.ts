@@ -324,6 +324,30 @@ export class ApiService {
     });
   }
 
+  importImages(manualId: number, files: File[]): Observable<ManualImage[]> {
+    return this.withFallback(apiUrl => {
+      const formData = new FormData();
+      for (const f of files) {
+        formData.append('files', f);
+      }
+      return this.http.post<ManualImage[]>(`${apiUrl}/manuals/${manualId}/import-images`, formData, this.defaultOptions);
+    });
+  }
+
+  importHtmlManual(
+    file: File,
+    options?: { title?: string; category?: string; tags?: string }
+  ): Observable<Manual> {
+    return this.withFallback(apiUrl => {
+      const formData = new FormData();
+      formData.append('file', file);
+      if (options?.title) formData.append('title', options.title);
+      if (options?.category) formData.append('category', options.category);
+      if (options?.tags) formData.append('tags', options.tags);
+      return this.http.post<Manual>(`${apiUrl}/manuals/import-html`, formData, this.defaultOptions);
+    });
+  }
+
   updateImageMeta(manualId: number, imageId: number, data: { description?: string; sort_order?: number }): Observable<ManualImage> {
     return this.withFallback(apiUrl =>
       this.http.patch<ManualImage>(`${apiUrl}/manuals/${manualId}/images/${imageId}`, data, this.defaultOptions)
@@ -354,12 +378,12 @@ export class ApiService {
     );
   }
 
-  getPdfUrl(id: number): string {
-    return `${this.apiUrl}/manuals/${id}/pdf`;
+  getPdfUrl(id: number, includeToc: boolean = true): string {
+    return `${this.apiUrl}/manuals/${id}/pdf?include_toc=${includeToc ? 'true' : 'false'}`;
   }
 
-  getHtmlUrl(id: number): string {
-    return `${this.apiUrl}/manuals/${id}/html`;
+  getHtmlUrl(id: number, includeToc: boolean = true): string {
+    return `${this.apiUrl}/manuals/${id}/html?include_toc=${includeToc ? 'true' : 'false'}`;
   }
 
   getMarkdownUrl(id: number): string {

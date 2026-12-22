@@ -59,6 +59,7 @@ export class ManualCreatorComponent implements OnInit, OnDestroy {
   uploadProgress = 0;
   isUploading = false;
   isGenerating = false;
+  isImportingHtml = false;
   errorMessage = '';
   recentManuals: Manual[] = [];
   isLoadingModels = false;
@@ -270,6 +271,37 @@ export class ManualCreatorComponent implements OnInit, OnDestroy {
     } else {
       this.errorMessage = '動画ファイル (MP4, MOV, WebM など) をドラッグ＆ドロップしてください。';
     }
+  }
+
+  onHtmlImportSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (!input.files || input.files.length === 0) return;
+
+    const file = input.files[0];
+    this.isImportingHtml = true;
+    this.errorMessage = '';
+
+    this.apiService.importHtmlManual(file, {
+      title: this.customTitle || undefined,
+      category: this.selectedCategory || undefined,
+      tags: this.customTags || undefined
+    }).subscribe({
+      next: (createdManual) => {
+        this.isImportingHtml = false;
+        input.value = '';
+        this.uiService.showToast(`HTML手順書「${createdManual.title}」を読み込みました`, 'success');
+        this.router.navigate(['/edit', createdManual.id]);
+      },
+      error: (err) => {
+        this.isImportingHtml = false;
+        input.value = '';
+        const apiDetail = err.error?.detail;
+        this.errorMessage = (apiDetail && typeof apiDetail === 'string')
+          ? apiDetail
+          : 'HTML手順書の読み込みに失敗しました。ファイル形式をご確認ください。';
+        console.error(err);
+      }
+    });
   }
 
   createManualWithoutAi(): void {

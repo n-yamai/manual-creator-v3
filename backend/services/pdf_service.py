@@ -3,7 +3,7 @@ import markdown
 import re
 import base64
 import mimetypes
-from typing import Optional
+from typing import Optional, List, Dict, Tuple, Any
 from jinja2 import Template
 from weasyprint import HTML
 from config import settings
@@ -306,6 +306,63 @@ class PDFService:
             tr:nth-child(even) {
                 background-color: #F8FAFC;
             }
+
+            /* 目次構成 (アウトライン) ボックス — プレビュー互換スタイル */
+            .toc-outline-box {
+                background-color: #F8FAFC;
+                border: 1px solid #E2E8F0;
+                border-left: 4px solid #0050CB;
+                border-radius: 8px;
+                padding: 12px 16px;
+                margin: 0 0 22px 0;
+                page-break-inside: avoid;
+                break-inside: avoid;
+            }
+
+            .toc-header {
+                font-size: 10pt;
+                font-weight: 700;
+                color: #0F172A;
+                margin-bottom: 8px;
+            }
+
+            .toc-list {
+                list-style: none;
+                padding: 0;
+                margin: 0;
+            }
+
+            .toc-list li {
+                font-size: 9.2pt;
+                color: #475569;
+                line-height: 1.5;
+                margin: 2px 0;
+            }
+
+            .toc-list li a {
+                color: inherit;
+                text-decoration: none;
+            }
+
+            .toc-list li a:hover {
+                color: #0050CB;
+                text-decoration: underline;
+            }
+
+            .toc-lv1 {
+                font-weight: 700;
+                color: #0F172A;
+            }
+
+            .toc-lv2 {
+                padding-left: 14px;
+                font-weight: 600;
+            }
+
+            .toc-lv3 {
+                padding-left: 28px;
+                font-size: 8.6pt;
+            }
         </style>
     </head>
     <body>
@@ -325,6 +382,16 @@ class PDFService:
                 作成・出力日時: {{ created_at }}
             </div>
         </div>
+        {% if include_toc and toc_items %}
+        <nav class="toc-outline-box">
+            <div class="toc-header">📋 目次構成 (アウトライン)</div>
+            <ul class="toc-list">
+                {% for item in toc_items %}
+                <li class="toc-lv{{ item.level }}"><a href="#{{ item.anchor }}">{{ item.text }}</a></li>
+                {% endfor %}
+            </ul>
+        </nav>
+        {% endif %}
         <div class="manual-content">
             {{ content }}
         </div>
@@ -440,6 +507,44 @@ class PDFService:
         pattern = r'!\[([^\]]*)\]\(([^)]+)\)'
         return re.sub(pattern, replace_to_base64, markdown_content)
 
+    @staticmethod
+    def _extract_toc_and_inject_anchors(html_body: str) -> Tuple[str, List[Dict[str, Any]]]:
+        """
+        HTML本文の h1〜h3 見出しへ日本語でも衝突しない一意なアンカーIDを付与し、
+        プレビューと同等の目次アウトライン（レベル・見出しテキスト・アンカー）を抽出する。
+        """
+        toc_items: List[Dict[str, Any]] = []
+        counter = 0
+
+        def replace_heading(match):
+            nonlocal counter
+            level = int(match.group(1))
+            attrs = match.group(2) or ""
+            inner_html = match.group(3)
+            plain_text = re.sub(r'<[^>]+>', '', inner_html).strip()
+            if not plain_text:
+                return match.group(0)
+
+            counter += 1
+            anchor = f"toc-heading-{counter}"
+            toc_items.append({
+                "level": level,
+                "text": plain_text,
+                "anchor": anchor,
+            })
+
+            # 既存の id 属性があれば上書きし、なければ付与する
+            cleaned_attrs = re.sub(r'\s+id="[^"]*"', '', attrs)
+            return f'<h{level}{cleaned_attrs} id="{anchor}">{inner_html}</h{level}>'
+
+        updated_html = re.sub(
+            r'<h([1-3])([^>]*)>(.*?)</h\1>',
+            replace_heading,
+            html_body,
+            flags=re.IGNORECASE | re.DOTALL
+        )
+        return updated_html, toc_items
+
     @classmethod
     def generate_html(
         cls,
@@ -448,7 +553,8 @@ class PDFService:
         created_at_str: str,
         embed_base64: bool = True,
         category: Optional[str] = None,
-        tags: Optional[str] = None
+        tags: Optional[str] = None,
+        include_toc: bool = True
     ) -> str:
         markdown_content = cls._clean_markdown(markdown_content)
 
@@ -478,6 +584,8 @@ class PDFService:
             html_body
         )
 
+        html_body, toc_items = cls._extract_toc_and_inject_anchors(html_body)
+
         tags_list = [t.strip() for t in (tags or "").split(",") if t.strip()]
 
         template = Template(cls.HTML_TEMPLATE)
@@ -486,7 +594,9 @@ class PDFService:
             content=html_body,
             created_at=created_at_str,
             category=category,
-            tags_list=tags_list
+            tags_list=tags_list,
+            include_toc=include_toc,
+            toc_items=toc_items
         )
 
     @classmethod
@@ -497,7 +607,8 @@ class PDFService:
         created_at_str: str,
         output_path: str,
         category: Optional[str] = None,
-        tags: Optional[str] = None
+        tags: Optional[str] = None,
+        include_toc: bool = True
     ):
         markdown_content = cls._clean_markdown(markdown_content)
         processed_markdown = cls._convert_image_paths_to_absolute(markdown_content)
@@ -507,6 +618,7 @@ class PDFService:
             created_at_str=created_at_str,
             embed_base64=False,
             category=category,
-            tags=tags
+            tags=tags,
+            include_toc=include_toc
         )
         HTML(string=html_content).write_pdf(output_path)

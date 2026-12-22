@@ -129,6 +129,16 @@
         </button>
 
         <div class="dropdown-menu">
+          <!-- PDF / HTML 目次出力オプション -->
+          <label class="dropdown-toc-option" (click)="$event.stopPropagation()">
+            <input
+              type="checkbox"
+              [ngModel]="includeTocInExport"
+              (ngModelChange)="onExportTocOptionChange($event)"
+            >
+            <span>目次を含めて出力 (PDF / HTML)</span>
+          </label>
+          <div class="dropdown-divider"></div>
           <button (click)="downloadPdf()">
             <lucide-icon [name]="FileTextIcon" class="drop-icon text-red"></lucide-icon>
             PDF ドキュメント (.pdf)
@@ -398,7 +408,14 @@
       </div>
 
       <!-- 使用画像・静止画一覧カード -->
-      <div class="card images-card" *ngIf="showImagesPanel">
+      <div
+        class="card images-card"
+        *ngIf="showImagesPanel"
+        [class.is-drag-over]="isImageDragOver"
+        (dragover)="onImagesDragOver($event)"
+        (dragleave)="onImagesDragLeave($event)"
+        (drop)="onImagesDrop($event)"
+      >
         <div class="card-title-bar">
           <div class="bar-title">
             <lucide-icon [name]="ImageIcon" class="bar-icon"></lucide-icon>
@@ -409,17 +426,18 @@
               type="file"
               #customFileInput
               accept="image/*"
+              multiple
               style="display: none;"
-              (change)="onCustomImageSelected($event)"
+              (change)="onCustomImageSelected($event, false)"
             >
             <button
               class="btn btn-sm btn-secondary upload-img-btn"
               [disabled]="isUploadingCustomImage"
               (click)="triggerCustomImageUpload(customFileInput)"
-              title="PCから任意の画像ファイルをアップロードして追加します"
+              title="PCから画像ファイル（複数選択可）をインポートします。このカードへドラッグ＆ドロップでも追加できます。"
             >
               <lucide-icon [name]="UploadIcon" class="icon-left"></lucide-icon>
-              {{ isUploadingCustomImage ? '追加中...' : '画像を追加' }}
+              {{ isUploadingCustomImage ? 'インポート中...' : '画像インポート' }}
             </button>
             <button
               type="button"
@@ -432,7 +450,7 @@
             </button>
           </div>
         </div>
-        <p class="section-desc">画像クリックで動画位置へシーク。キャプションをクリックすると説明文を直接編集できます。</p>
+        <p class="section-desc">画像クリックで動画位置へシーク。複数画像のドラッグ＆ドロップでの一括インポートにも対応しています。</p>
 
         <!-- 画像並び替えバー -->
         <div class="images-sort-bar" *ngIf="manual.images && manual.images.length > 1">
@@ -585,6 +603,23 @@
           <button type="button" class="fmt-btn fmt-warn" (click)="insertFormat('warning')" title="注意ボックス挿入">⚠️ 注意</button>
           <button type="button" class="fmt-btn fmt-caution" (click)="insertFormat('caution')" title="警告ボックス挿入">🚨 警告</button>
           <span class="fmt-sep"></span>
+          <input
+            type="file"
+            #inlineImageImportInput
+            accept="image/*"
+            multiple
+            style="display: none;"
+            (change)="onCustomImageSelected($event, true)"
+          >
+          <button
+            type="button"
+            class="fmt-btn"
+            [disabled]="isUploadingCustomImage"
+            (click)="triggerCustomImageUpload(inlineImageImportInput)"
+            title="PCから画像をインポートして現在のカーソル位置へ直接差し込みます（複数選択可）"
+          >
+            🖼️ 画像挿入
+          </button>
           <button type="button" class="fmt-btn fmt-pagebreak" (click)="insertFormat('pagebreak')" title="PDF・印刷用の改ページタグを挿入">📄 改ページ</button>
           <a
             routerLink="/help"

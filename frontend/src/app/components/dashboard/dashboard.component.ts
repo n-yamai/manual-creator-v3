@@ -34,7 +34,8 @@ import {
   Layers,
   Tag,
   X,
-  Filter
+  Filter,
+  Upload
 } from 'lucide-angular';
 
 @Component({
@@ -78,6 +79,7 @@ export class DashboardComponent implements OnInit {
   activeKeyLabel: string | null = null;
   enabledModels: AiModel[] = [];
   duplicatingId: number | null = null;
+  isImportingHtml = false;
 
   // Icons
   PlusIcon = Plus;
@@ -108,6 +110,7 @@ export class DashboardComponent implements OnInit {
   TagIcon = Tag;
   ClearIcon = X;
   FilterIcon = Filter;
+  UploadIcon = Upload;
 
   constructor(
     private apiService: ApiService,
@@ -323,6 +326,38 @@ export class DashboardComponent implements OnInit {
 
   navigateToEditor(id: number): void {
     this.router.navigate(['/edit', id]);
+  }
+
+  triggerHtmlImport(fileInput: HTMLInputElement): void {
+    fileInput.click();
+  }
+
+  onHtmlFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (!input.files || input.files.length === 0) return;
+
+    const file = input.files[0];
+    this.isImportingHtml = true;
+
+    this.apiService.importHtmlManual(file).subscribe({
+      next: (createdManual) => {
+        this.isImportingHtml = false;
+        input.value = '';
+        this.uiService.showToast(`HTML手順書「${createdManual.title}」を読み込みました`, 'success');
+        this.router.navigate(['/edit', createdManual.id]);
+      },
+      error: (err) => {
+        this.isImportingHtml = false;
+        input.value = '';
+        const detail = err.error?.detail;
+        this.uiService.showToast(
+          typeof detail === 'string' ? detail : 'HTML手順書の読み込みに失敗しました',
+          'error',
+          4500
+        );
+        console.error(err);
+      }
+    });
   }
 
   getThumbnailUrl(manual: Manual): string | null {

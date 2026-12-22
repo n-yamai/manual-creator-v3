@@ -29,6 +29,7 @@ from schemas import (
 from services.video_service import VideoService
 from services.gemini_service import GeminiService, classify_gemini_model_metadata
 from services.pdf_service import PDFService
+from services.html_import_service import HtmlImportService
 from services.key_service import KeyService
 from services.backup_service import BackupService
 
@@ -1011,11 +1012,87 @@ def generate_manual_from_existing_video(
     return _compute_manual_metrics(manual, include_revisions=True)
 
 
+@app.post("/api/manuals/import-html", response_model=ManualDetailResponse)
+async def import_manual_from_html(
+    file: UploadFile = File(...),
+    title: Optional[str] = Form(None),
+    category: Optional[str] = Form(None),
+    tags: Optional[str] = Form(None),
+    db: Session = Depends(get_db)
+):
+    """
+    HTML形式で作成・書き出しされた手順書を読み込み、Markdown本文と埋め込み画像を抽出して
+    エディタ画面で再編集可能な手順書レコードとして登録する。
+    """
+    filename = file.filename or "imported_manual.html"
+    ext = os.path.splitext(filename)[1].lower()
+    if ext not in (".html", ".htm"):
+        raise HTTPException(status_code=400, detail="HTMLファイル（.html / .htm）を選択してください。")
+
+    raw_bytes = await file.read()
+    if not raw_bytes or not raw_bytes.strip():
+        raise HTTPException(status_code=400, detail="アップロードされたHTMLファイルが空です。")
+
+    try:
+        parsed = HtmlImportService.parse_html_manual(raw_bytes, filename)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"HTMLの解析に失敗しました: {str(e)}")
+
+    final_title = (title.strip() if title and title.strip() else parsed.title) or "インポート手順書"
+    final_category = (category.strip() if category and category.strip() else parsed.category) or "業務手順"
+    final_tags = tags.strip() if tags and tags.strip() else parsed.tags
+
+    db_manual = Manual(
+        title=final_title,
+        content=parsed.content,
+        video_path=None,
+        category=final_category,
+        tags=final_tags,
+        status="draft",
+        template_type="standard"
+    )
+    db.add(db_manual)
+    db.commit()
+    db.refresh(db_manual)
+
+    # HTML内にBase64埋め込み画像が含まれていた場合はサーバーへ保存し、本文中の参照を差し替える
+    if parsed.embedded_images:
+        try:
+            placeholder_map, image_records = HtmlImportService.save_extracted_images(
+                manual_id=db_manual.id,
+                embedded_images=parsed.embedded_images,
+                media_dir=settings.MEDIA_DIR
+            )
+            updated_content = db_manual.content or ""
+            for placeholder, img_url in placeholder_map.items():
+                updated_content = updated_content.replace(placeholder, img_url)
+            db_manual.content = updated_content
+
+            for idx, rec in enumerate(image_records):
+                db_img = ManualImage(
+                    manual_id=db_manual.id,
+                    image_path=rec["image_path"],
+                    timestamp=None,
+                    description=rec["description"],
+                    image_type="uploaded",
+                    sort_order=idx
+                )
+                db.add(db_img)
+
+            db.commit()
+            db.refresh(db_manual)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"HTML内の埋め込み画像の保存に失敗しました: {str(e)}")
+
+    _record_revision(db, db_manual, f"HTML手順書からインポート ({filename})")
+    return _compute_manual_metrics(db_manual, include_revisions=True)
+
+
 # ==============================================================================
 # エクスポート API (PDF / HTML / Markdown)
 # ==============================================================================
 @app.get("/api/manuals/{manual_id}/pdf")
-def export_pdf(manual_id: int, db: Session = Depends(get_db)):
+def export_pdf(manual_id: int, include_toc: bool = True, db: Session = Depends(get_db)):
     manual = db.query(Manual).filter(Manual.id == manual_id).first()
     if not manual:
         raise HTTPException(status_code=404, detail="Manual not found")
@@ -1030,7 +1107,8 @@ def export_pdf(manual_id: int, db: Session = Depends(get_db)):
         created_at_str=created_at_str,
         output_path=pdf_path,
         category=getattr(manual, "category", None),
-        tags=getattr(manual, "tags", None)
+        tags=getattr(manual, "tags", None),
+        include_toc=include_toc
     )
 
     encoded_filename = quote(manual.title.replace(' ', '_'))
@@ -1042,7 +1120,7 @@ def export_pdf(manual_id: int, db: Session = Depends(get_db)):
 
 
 @app.get("/api/manuals/{manual_id}/html")
-def export_html(manual_id: int, db: Session = Depends(get_db)):
+def export_html(manual_id: int, include_toc: bool = True, db: Session = Depends(get_db)):
     manual = db.query(Manual).filter(Manual.id == manual_id).first()
     if not manual:
         raise HTTPException(status_code=404, detail="Manual not found")
@@ -1053,7 +1131,8 @@ def export_html(manual_id: int, db: Session = Depends(get_db)):
         markdown_content=manual.content or "",
         created_at_str=created_at_str,
         category=getattr(manual, "category", None),
-        tags=getattr(manual, "tags", None)
+        tags=getattr(manual, "tags", None),
+        include_toc=include_toc
     )
 
     encoded_filename = quote(manual.title.replace(' ', '_'))
@@ -1159,6 +1238,68 @@ async def upload_custom_image(
     db.commit()
     db.refresh(db_image)
     return db_image
+
+
+@app.post("/api/manuals/{manual_id}/import-images", response_model=List[ManualImageResponse])
+async def import_multiple_images(
+    manual_id: int,
+    files: List[UploadFile] = File(...),
+    db: Session = Depends(get_db)
+):
+    """
+    手順書へ差し込むための画像ファイルのみを複数一括インポートして登録する。
+    HTML逆編集後や手動作成時に大量のスクリーンショットをまとめて取り込む用途に対応する。
+    """
+    manual = db.query(Manual).filter(Manual.id == manual_id).first()
+    if not manual:
+        raise HTTPException(status_code=404, detail="Manual not found")
+
+    if not files:
+        raise HTTPException(status_code=400, detail="インポートする画像ファイルを選択してください。")
+
+    allowed_exts = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg"}
+    created_images: List[ManualImage] = []
+    images_dir = os.path.join(settings.MEDIA_DIR, "images")
+    os.makedirs(images_dir, exist_ok=True)
+
+    for upload in files:
+        orig_name = upload.filename or "image.png"
+        ext = os.path.splitext(orig_name)[1].lower()
+        content_type = (upload.content_type or "").lower()
+        if ext not in allowed_exts and not content_type.startswith("image/"):
+            raise HTTPException(
+                status_code=400,
+                detail=f"画像ファイル以外はインポートできません: {orig_name}"
+            )
+        if not ext or ext not in allowed_exts:
+            ext = ".png"
+
+        unique_id = str(uuid.uuid4())[:8]
+        img_filename = f"manual_{manual_id}_import_{unique_id}{ext}"
+        rel_image_path = f"images/{img_filename}"
+        abs_image_save_path = os.path.join(images_dir, img_filename)
+
+        try:
+            with open(abs_image_save_path, "wb") as buffer:
+                shutil.copyfileobj(upload.file, buffer)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"画像の保存に失敗しました ({orig_name}): {str(e)}")
+
+        img_desc = os.path.splitext(os.path.basename(orig_name))[0] or "インポート画像"
+        db_image = ManualImage(
+            manual_id=manual.id,
+            image_path=rel_image_path,
+            timestamp=None,
+            description=img_desc,
+            image_type="uploaded"
+        )
+        db.add(db_image)
+        created_images.append(db_image)
+
+    db.commit()
+    for img in created_images:
+        db.refresh(img)
+    return created_images
 
 
 @app.patch("/api/manuals/{manual_id}/images/{image_id}", response_model=ManualImageResponse)

@@ -75,6 +75,7 @@ export type WorkspaceLayout = 'standard' | 'focus-write' | 'focus-media' | 'focu
 export type ImageSortMode = 'default' | 'content-order' | 'timestamp-asc' | 'timestamp-desc' | 'newest';
 
 const IMAGE_SORT_STORAGE_KEY = 'manualai_image_sort_mode';
+const EXPORT_TOC_STORAGE_KEY = 'manualai_export_include_toc';
 
 @Component({
   selector: 'app-manual-editor',
@@ -95,10 +96,12 @@ export class ManualEditorComponent implements OnInit {
 
   // ドロップダウン・モーダル開閉状態
   isExportDropdownOpen = false;
+  includeTocInExport = true;
   isRevisionModalOpen = false;
   isAiVideoModalOpen = false;
   isVideoFullscreen = false;
   isImageEditorFullscreen = false;
+  isImageDragOver = false;
 
   // 画像一覧の並び替えモード
   imageSortMode: ImageSortMode = 'default';
@@ -253,6 +256,7 @@ export class ManualEditorComponent implements OnInit {
 
   ngOnInit(): void {
     this.restoreImageSortMode();
+    this.restoreExportTocOption();
     const idParam = this.route.snapshot.paramMap.get('id');
     if (idParam) {
       this.manualId = parseInt(idParam, 10);
@@ -333,6 +337,28 @@ export class ManualEditorComponent implements OnInit {
     this.imageSortMode = mode;
     try {
       localStorage.setItem(IMAGE_SORT_STORAGE_KEY, mode);
+    } catch {
+      // ストレージ利用不可時は無視
+    }
+  }
+
+  private restoreExportTocOption(): void {
+    try {
+      const saved = localStorage.getItem(EXPORT_TOC_STORAGE_KEY);
+      if (saved === 'false') {
+        this.includeTocInExport = false;
+      } else if (saved === 'true') {
+        this.includeTocInExport = true;
+      }
+    } catch {
+      // ストレージ利用不可時はデフォルト(true)を維持
+    }
+  }
+
+  onExportTocOptionChange(includeToc: boolean): void {
+    this.includeTocInExport = includeToc;
+    try {
+      localStorage.setItem(EXPORT_TOC_STORAGE_KEY, includeToc ? 'true' : 'false');
     } catch {
       // ストレージ利用不可時は無視
     }
@@ -1071,12 +1097,12 @@ export class ManualEditorComponent implements OnInit {
   // --- エクスポート & 共有アクション ---
   downloadPdf(): void {
     this.isExportDropdownOpen = false;
-    window.open(this.apiService.getPdfUrl(this.manualId), '_blank');
+    window.open(this.apiService.getPdfUrl(this.manualId, this.includeTocInExport), '_blank');
   }
 
   downloadHtml(): void {
     this.isExportDropdownOpen = false;
-    window.open(this.apiService.getHtmlUrl(this.manualId), '_blank');
+    window.open(this.apiService.getHtmlUrl(this.manualId, this.includeTocInExport), '_blank');
   }
 
   downloadMarkdown(): void {
@@ -1175,27 +1201,73 @@ export class ManualEditorComponent implements OnInit {
     fileInput.click();
   }
 
-  onCustomImageSelected(event: Event): void {
+  onCustomImageSelected(event: Event, insertImmediately: boolean = false): void {
     const input = event.target as HTMLInputElement;
     if (!input.files || input.files.length === 0) return;
 
-    const file = input.files[0];
+    const files = Array.from(input.files);
+    this.importImageFiles(files, insertImmediately, () => {
+      input.value = '';
+    });
+  }
+
+  onImagesDragOver(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.isImageDragOver = true;
+  }
+
+  onImagesDragLeave(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.isImageDragOver = false;
+  }
+
+  onImagesDrop(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.isImageDragOver = false;
+
+    const dropped = event.dataTransfer?.files;
+    if (!dropped || dropped.length === 0) return;
+
+    const imageFiles = Array.from(dropped).filter(f => f.type.startsWith('image/'));
+    if (imageFiles.length === 0) {
+      this.uiService.showToast('画像ファイル（PNG / JPG / WebP 等）をドロップしてください', 'error');
+      return;
+    }
+
+    this.importImageFiles(imageFiles, false);
+  }
+
+  private importImageFiles(files: File[], insertImmediately: boolean, onFinished?: () => void): void {
+    if (!files || files.length === 0) return;
     this.isUploadingCustomImage = true;
 
-    this.apiService.uploadCustomImage(this.manualId, file).subscribe({
-      next: (newImage) => {
+    this.apiService.importImages(this.manualId, files).subscribe({
+      next: (importedImages) => {
         if (!this.manual.images) {
           this.manual.images = [];
         }
-        this.manual.images.push(newImage);
+        this.manual.images.push(...importedImages);
         this.isUploadingCustomImage = false;
-        input.value = '';
-        this.uiService.showToast('カスタム画像を追加しました', 'success');
+        if (onFinished) onFinished();
+
+        if (insertImmediately && importedImages.length > 0) {
+          const tags = importedImages
+            .map(img => `![${img.description || 'インポート画像'}](${this.getAbsoluteImageUrl(img.image_path)})`)
+            .join('\n\n');
+          this.insertTextAtCursor(`\n\n${tags}\n\n`);
+          this.uiService.showToast(`${importedImages.length}件の画像をインポートして本文へ挿入しました`, 'success');
+        } else {
+          this.uiService.showToast(`${importedImages.length}件の画像をインポートしました`, 'success');
+        }
       },
       error: (err) => {
-        this.uiService.showToast('画像のアップロードに失敗しました', 'error');
+        const msg = err.error?.detail || '画像のインポートに失敗しました';
+        this.uiService.showToast(msg, 'error');
         this.isUploadingCustomImage = false;
-        input.value = '';
+        if (onFinished) onFinished();
         console.error(err);
       }
     });
